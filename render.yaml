@@ -1,7 +1,7 @@
 # Render Blueprint: статический сайт.
 services:
   - type: web
-    name: sdelkospar
+    name: osparik
     runtime: static
     buildCommand: ""
     staticPublishPath: ./dist

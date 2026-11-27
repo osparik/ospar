@@ -1,6 +1,10 @@
-# Оспаривание сделок
+# Osparik — оспаривание сделок
 
-<https://bashmakak.github.io/sdelkospar/>
+Отдельный проект на основе [okbl/sdelkospar](https://github.com/okbl/sdelkospar).
+
+Репозиторий: [osparik/ospar](https://github.com/osparik/ospar).
+
+Адрес GitHub Pages: <https://osparik.github.io/ospar/>.
 
 Конструктор заявлений об оспаривании сделок должника для арбитражного
 управляющего. Вы один раз вводите сведения о деле и сделке, отвечаете на
@@ -352,10 +356,12 @@ Excel и общей библиотеки шаблонов организации
 `dist/index.html` намеренно закоммичен — это позволяет разворачивать сайт без
 сборки на стороне хостинга.
 
-**GitHub Pages** публикуется из `dist` через `.github/workflows/pages.yml` при
-каждом пуше в `main` — <https://bashmakak.github.io/sdelkospar/>. Один раз надо
-зайти в Settings → Pages → Source и выбрать **GitHub Actions**: включить Pages
-самим workflow нельзя, токену Actions это не разрешено.
+**GitHub Pages:** <https://osparik.github.io/ospar/>. Workflow
+`.github/workflows/pages.yml` запускает тесты, собирает и публикует `dist`
+при каждом пуше в `main`.
+Для включения надо зайти в Settings → Pages → Source и выбрать
+**GitHub Actions**: включить Pages самим workflow нельзя, токену Actions это
+не разрешено.
 
 **Render:** New → Static Site, подключить репозиторий, Publish Directory —
 `dist`, Build Command оставить пустым. Настройки уже описаны в `render.yaml`.

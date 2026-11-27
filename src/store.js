@@ -15,7 +15,7 @@
   // Разбор отчёта ОКБ подключается отдельным файлом; без него приложение
   // работает как раньше, просто без таблиц по отчёту.
   const OKB = () => globalThis.ZOkb || null;
-  const KEY = 'zayav-db';
+  const KEY = 'osparik-db';
   const SCHEMA = 1;
 
   const uid = () => 'x' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);

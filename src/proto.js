@@ -27,7 +27,7 @@
 
   /* ================= хранение ================= */
 
-  const KEY = 'sdelkospar-proto';
+  const KEY = 'osparik-proto';
 
   function load() {
     let raw = null;
