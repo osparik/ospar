@@ -17,6 +17,8 @@
   const S = globalThis.ZStore;
   const X = globalThis.ZDoc;
   const IMP = globalThis.ZImport;
+  const F = globalThis.ZFormat;
+  const formatOf = c => F.presentation(c, db.profile);
   const OKB = globalThis.ZOkb;
   const P = globalThis.OKBParser;
 
@@ -35,10 +37,10 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       touch();
-      if (!S.save(db)) note('Не удалось сохранить: в браузере отключено локальное хранилище.');
+      if (!S.save(db)) note('Не удалось сохранить: хранилище браузера недоступно или переполнено. Выгрузите резервную копию.');
     }, 200);
   }
-  const saveNow = () => { clearTimeout(saveTimer); touch(); S.save(db); };
+  const saveNow = () => { clearTimeout(saveTimer); touch(); const saved = S.save(db); if (!saved) note('Не удалось сохранить изменения в браузере. Выгрузите резервную копию, прежде чем закрывать страницу.'); return saved; };
 
   /**
    * Отметка «когда дело трогали в последний раз». Ставится только при работе
@@ -360,8 +362,20 @@
     return head + body;
   }
 
+  function formatPanel(c) {
+    const f = formatOf(c);
+    if (!f) return '';
+    const hasOldSignature = !!(c.presentation && c.presentation.signature);
+    return `<div class="card"><h3>Оформление печатной формы</h3>
+      <p>${esc(f.roles.body.font)}, ${f.roles.body.size} пт. Поля и параметры абзацев перенесены из загруженного DOCX.</p>
+      ${f.signature ? `<p>Факсимиле ФУ этого дела:</p>${F.imageHtml(f.signature)}
+        <button class="btn btn-sm" data-act="remove-facsimile">Не использовать подпись</button>` :
+        `<p class="hint">${hasOldSignature ? 'ФУ изменился — прежняя подпись отключена. Загрузите форму текущего ФУ.' : 'Факсимильная подпись не выбрана.'}</p>`}
+      <p class="hint">Для смены оформления или подписи загрузите новую печатную форму. Данные остаются в этом браузере и входят в резервную копию.</p></div>`;
+  }
+
   function caseReqTab(c, debtor) {
-    return `<div class="card">
+    return `${formatPanel(c)}<div class="card">
         <h3>Суд и дело</h3>
         <div class="form">
           ${field({ label: 'Арбитражный суд', bind: 'case.court', required: true, placeholder: 'Арбитражный суд города Москвы' })}
@@ -1061,7 +1075,7 @@
             <div class="ph"><h3>${esc(kind.name)}</h3>
               <span class="m">${free ? 'свободная правка' : esc(c.number || 'дело') + ' · ' + esc(S.partyShort(S.debtorOf(c)) || 'должник')}</span></div>
             ${free ? freeBar() : ''}
-            <div class="paper${free ? ' edit' : ''}" id="paper"${free ? ' contenteditable="true" spellcheck="true"' : ''}>${previewHtml(c, d, st)}</div>
+            <div class="paper${free ? ' edit' : ''}" id="paper" style="${attr(F.pageCss(formatOf(c)))}"${free ? ' contenteditable="true" spellcheck="true"' : ''}>${previewHtml(c, d, st)}</div>
           </div>
           <div class="check" id="check">${checkPanel(c, d, st)}</div>
         </div>
@@ -1103,11 +1117,11 @@
     const paras = S.buildDocument(db, c, d, { mark: true, statement: st });
     if (!paras.length) return '<p class="left" style="color:#8A867F">Не включён ни один блок.</p>';
     return paras.map((p) => {
-      if (p.kind === 'table') return X.tableHtml(p);
+      if (p.kind === 'table') return X.tableHtml(p, formatOf(c));
       const text = esc(p.text)
         .split(S.MISS_A).join('<span class="miss">')
         .split(S.MISS_B).join('</span>');
-      return `<p class="${p.align}${p.bold ? ' b' : ''}">${text || '&nbsp;'}</p>`;
+      return F.paragraphHtml(p, formatOf(c), text);
     }).join('');
   }
 
@@ -1135,9 +1149,9 @@
       if (p.kind === 'table') {
         const tid = 't' + i;
         freeTables.set(tid, p);
-        return `<div class="dtwrap" data-tid="${tid}" contenteditable="false">${X.tableHtml(p)}</div>`;
+        return `<div class="dtwrap" data-tid="${tid}" contenteditable="false">${X.tableHtml(p, formatOf(currentCase()))}</div>`;
       }
-      return `<p class="${p.align}${p.bold ? ' b' : ''}">${esc(p.text) || '<br>'}</p>`;
+      return F.paragraphHtml(p, formatOf(currentCase()), esc(p.text) || '<br>').replace('<p ', `<p data-block-id="${attr(p.blockId || '')}" `);
     }).join('');
   }
 
@@ -1148,12 +1162,17 @@
       const tid = el.dataset && el.dataset.tid;
       if (tid) { const t = freeTables.get(tid); if (t) out.push(t); continue; }
       const cls = el.className || '';
+      const copy = el.cloneNode(true);
+      for (const img of copy.querySelectorAll('img')) img.replaceWith(document.createTextNode('_________________'));
+      for (const br of copy.querySelectorAll('br')) br.replaceWith(document.createTextNode('\n'));
       const align = ['center', 'right', 'left'].find((a) => cls.split(/\s+/).includes(a)) || '';
       out.push({
         kind: 'p',
-        text: (el.innerText || '').replace(/\u00A0/g, ' ').replace(/\n+$/, ''),
+        text: (copy.textContent || '').replace(/\u00A0/g, ' ').replace(/\n+$/, ''),
         align: align,
-        bold: cls.split(/\s+/).includes('b')
+        bold: cls.split(/\s+/).includes('b'),
+        blockId: el.dataset.blockId || undefined,
+        freeStyle: true
       });
     }
     return out.length ? out : [S.newPara()];
@@ -1178,12 +1197,15 @@
     if (what === 'align') {
       for (const el of picked) {
         el.classList.remove('center', 'right', 'left');
+        el.classList.remove('justify');
         if (value) el.classList.add(value);
+        el.style.textAlign = value || 'justify';
+        el.style.textIndent = ['right','center'].includes(value) ? '0' : '';
       }
     } else {
       // Полужирность — свойство всего абзаца, а не выделенных слов.
       const on = !picked.every((el) => el.classList.contains('b'));
-      for (const el of picked) el.classList.toggle('b', on);
+      for (const el of picked) { el.classList.toggle('b', on); el.style.fontWeight = on ? '700' : '400'; }
     }
     st.free.items = freeRead(root);
     save();
@@ -1469,7 +1491,7 @@
 
     openModal(`<h3>Листы: ${esc(S.kindOf(st).name.toLowerCase())}</h3>
       <p class="lead">Так документ ляжет на бумагу и в PDF. Печать → «Сохранить как PDF».</p>
-      <div class="sheets" id="sheets">${X.buildSheets(paras)}</div>
+      <div class="sheets" id="sheets">${X.buildSheets(paras, {format:formatOf(c)})}</div>
       <div class="foot">
         <span class="left m" id="sheet-count"></span>
         <button class="btn" data-act="modal-close">Закрыть</button>
@@ -1493,11 +1515,13 @@
     const box = $('#sheets', root);
     if (!box) return;
     const avail = box.clientWidth - 36;
-    const z = avail > 0 ? Math.min(1, avail / (210 * X.MM)) : 1;
+    const first = $('.sheet', box);
+    const width = first ? first.offsetWidth : 210 * X.MM;
+    const z = avail > 0 ? Math.min(1, avail / width) : 1;
     box.style.setProperty('--zoom', z.toFixed(3));
     // При масштабе transform не сжимает занимаемую высоту — компенсируем вручную,
     // иначе под последним листом остаётся полоса пустоты.
-    for (const s of $$('.sheet', box)) s.style.marginBottom = (z < 1 ? (z - 1) * 297 * X.MM + 14 : 14) + 'px';
+    for (const s of $$('.sheet', box)) s.style.marginBottom = (z < 1 ? (z - 1) * s.offsetHeight + 14 : 14) + 'px';
   }
 
   function versionsModal() {
@@ -1723,7 +1747,7 @@
     const name = X.safeName(S.kindOf(st).file + ' — ' + (c.number || 'дело') + ' — ' +
       (S.partyShort(S.counterpartyOf(c, d)) || 'контрагент'));
     const make = () => {
-      X.download(X.docxBytes(paras, name), name + '.docx', X.DOCX_MIME);
+      X.download(X.docxBytes(paras, name, formatOf(c)), name + '.docx', X.DOCX_MIME);
       if (st.status !== 'ready' && check.ok) { st.status = 'ready'; saveNow(); }
     };
 
@@ -1812,9 +1836,11 @@
     const file = await pickFile('.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     if (!file) return;
 
-    let data;
+    let data, imported;
     try {
-      data = IMP.parsePrintForm(await IMP.readDocx(new Uint8Array(await file.arrayBuffer())));
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      data = IMP.parsePrintForm(await IMP.readDocx(bytes));
+      imported = await F.read(bytes);
     } catch (e) {
       return note('Не удалось прочитать файл: ' + (e && e.message ? e.message : e));
     }
@@ -1834,6 +1860,7 @@
       <p class="lead">Распознано ${shown.length} ${D.plural(shown.length, 'поле', 'поля', 'полей')}.
         Проверьте и подтвердите — пустые значения ничего не затрут.</p>
       <table><tbody>${rows}</tbody></table>
+      ${F.importHtml(imported, data.managerName)}
       ${lost.length ? `<div class="note calm" style="margin-top:14px">Не нашлось: ${esc(lost.join(', '))}.
         Эти поля заполните руками.</div>` : ''}
       <div class="foot">
@@ -1843,10 +1870,11 @@
       </div>`, (root, close) => {
       const finish = (kase) => {
         const respondent = applyPrintForm(kase, data);
+        F.attach(kase, imported, Number($('#imp-signature', root).value), data.managerName);
         // Ответчика из формы сразу подставляем в новую сделку — иначе его
         // придётся выбирать руками, хотя приложение его уже знает.
         if (respondent) for (const deal of kase.deals) if (!deal.counterpartyId) deal.counterpartyId = respondent.id;
-        saveNow();
+        if (!saveNow()) return;
         close();
         go('#/case/' + kase.id);
         render();
@@ -2429,6 +2457,9 @@
 
       case 'save-version': saveVersion(); break;
       case 'versions': versionsModal(); break;
+      case 'remove-facsimile':
+        if (c && c.presentation) { c.presentation.signature = null; c.presentation.signatureOwner = ''; saveNow(); render(); }
+        break;
       case 'preview-sheets': sheetsModal(id ? S.findStatement(d, id) : currentDoc()); break;
       case 'export-docx': exportDocx(id ? S.findStatement(d, id) : currentDoc()); break;
 

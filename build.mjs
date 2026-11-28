@@ -79,6 +79,7 @@ const page = (file, script) => src(file)
   .replace('<!-- @@OKB@@ -->', () => `<script>${safe(src('okb.js'))}</script>`)
   .replace('<!-- @@ACCOUNTS@@ -->', () => `<script>${safe(src('accounts.js'))}</script>`)
   .replace('<!-- @@IMPORT@@ -->', () => `<script>${safe(src('import.js'))}</script>`)
+  .replace('<!-- @@FORMAT@@ -->', () => `<script>${safe(src('format.js'))}</script>`)
   .replace('<!-- @@STORE@@ -->', () => `<script>${safe(src('store.js'))}</script>`)
   .replace('<!-- @@DOC@@ -->', () => `<script>${safe(src('doc.js'))}</script>`)
   .replace('<!-- @@APP@@ -->', () => `<script>${safe(src(script))}</script>`);
@@ -88,7 +89,7 @@ const proto = page('proto.html', 'proto.js');
 
 for (const [name, text] of [['app.html', html], ['proto.html', proto]]) {
   for (const marker of ['@@APPSTYLE@@', '@@FONT@@', '@@PDFJS@@', '@@PDFJS_WORKER@@', '@@PARSER@@',
-    '@@DATA@@', '@@OKB@@', '@@ACCOUNTS@@', '@@IMPORT@@', '@@STORE@@', '@@DOC@@', '@@APP@@']) {
+    '@@FORMAT@@', '@@DATA@@', '@@OKB@@', '@@ACCOUNTS@@', '@@IMPORT@@', '@@STORE@@', '@@DOC@@', '@@APP@@']) {
     if (text.includes(marker)) throw new Error(`${name}: метка ${marker} не подставлена`);
   }
 }

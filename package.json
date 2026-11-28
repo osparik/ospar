@@ -7,9 +7,12 @@
   "scripts": {
     "build": "node build.mjs",
     "font": "node tools/fetch-font.mjs",
-    "test": "node test/run.mjs"
+    "test": "node test/run.mjs && node test/format.mjs"
   },
   "dependencies": {
     "pdfjs-dist": "^4.10.38"
+  },
+  "devDependencies": {
+    "@xmldom/xmldom": "^0.9.12"
   }
 }

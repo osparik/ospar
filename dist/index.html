@@ -3622,6 +3622,255 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
   globalThis.ZImport = { readDocx, documentText, parsePrintForm, toIso, FIELD_NAMES, findEntry, inflate };
 })();
 </script>
+<script>/* Оформление импортируется отдельно от текста. Ни XML формы, ни её реквизиты,
+ * ни имена файлов не сохраняются здесь. Изображение выбирает пользователь. */
+(function () {
+  'use strict';
+  const BASE = { font: 'Times New Roman', size: 14, bold: false, italic: false, underline: false,
+    align: 'justify', before: 0, after: 0, line: 360, lineRule: 'auto', firstLine: 709, left: 0, right: 0 };
+  const PAGE = { w: 11906, h: 16838, top: 1134, right: 850, bottom: 1134, left: 1701 };
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const children = (n, name) => Array.from(n && n.childNodes || []).filter(x => x.nodeType === 1 && (!name || x.localName === name));
+  const child = (n, name) => children(n, name)[0];
+  const all = (n, name) => Array.from(n ? n.getElementsByTagNameNS('*', name) : []);
+  const attr = (n, name) => {
+    const a = Array.from(n && n.attributes || []).find(x => x.localName === name);
+    return a ? a.value : null;
+  };
+  const xml = text => {
+    const d = new DOMParser().parseFromString(text, 'application/xml');
+    if (all(d, 'parsererror').length) throw new Error('не удалось прочитать оформление XML');
+    return d;
+  };
+  const bounded = (v, fallback, min, max) => Number.isFinite(Number(v)) && v !== null && v !== ''
+    ? Math.max(min, Math.min(max, Number(v))) : fallback;
+  const bool = n => !!n && !['0', 'false', 'off'].includes(attr(n, 'val'));
+
+  function cleanStyle(s) {
+    s = s || {};
+    const out = Object.assign({}, BASE);
+    if (typeof s.font === 'string' && /^[\p{L}\p{N} ._+()-]{1,80}$/u.test(s.font)) out.font = s.font;
+    out.size = bounded(s.size, BASE.size, 6, 72);
+    for (const k of ['bold', 'italic', 'underline']) out[k] = s[k] === true;
+    if (['left', 'right', 'center', 'justify'].includes(s.align)) out.align = s.align;
+    for (const k of ['before', 'after', 'left', 'right']) out[k] = bounded(s[k], BASE[k], 0, 4000);
+    out.firstLine = bounded(s.firstLine, BASE.firstLine, -2000, 4000);
+    out.lineRule = ['auto', 'exact', 'atLeast'].includes(s.lineRule) ? s.lineRule : 'auto';
+    out.line = bounded(s.line, BASE.line, 20, 4000);
+    return out;
+  }
+  function normalize(f) {
+    if (!f || f.version !== 1) return null;
+    const page = {};
+    for (const k of ['w', 'h']) page[k] = bounded(f.page && f.page[k], PAGE[k], 4000, 30000);
+    for (const k of ['top', 'right', 'bottom', 'left']) page[k] = bounded(f.page && f.page[k], PAGE[k], 0, 5000);
+    if (page.left + page.right > page.w - 2000 || page.top + page.bottom > page.h - 2000) Object.assign(page, PAGE);
+    const roles = {};
+    for (const k of ['body', 'header', 'title', 'signature']) roles[k] = cleanStyle(f.roles && f.roles[k]);
+    return { version: 1, page, roles, pageNumbers: f.pageNumbers === true };
+  }
+  const ownerKey = s => String(s || '').toLocaleLowerCase('ru').replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+  function cleanImage(s) {
+    if (!s || typeof s.dataUrl !== 'string' || s.dataUrl.length > 400000 || !/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(s.dataUrl)) return null;
+    return { dataUrl: s.dataUrl, width: bounded(s.width, 1440000, 10000, 5000000), height: bounded(s.height, 720000, 10000, 3000000) };
+  }
+  function presentation(kase, profile) {
+    const f = normalize(kase && kase.presentation);
+    if (!f) return null;
+    const saved = kase.presentation;
+    const owner = ownerKey(kase.managerName || (profile || {}).name);
+    f.signature = owner && owner === ownerKey(saved.signatureOwner) ? cleanImage(saved.signature) : null;
+    f.signatureOwner = f.signature ? saved.signatureOwner : '';
+    return f;
+  }
+  // Вызывается при КАЖДОМ импорте, включая форму без подписи: старое факсимиле
+  // нельзя оставлять прикреплённым к другому управляющему.
+  function attach(kase, imported, index, manager) {
+    const f = normalize(imported.format);
+    if (!f) { kase.presentation = null; return; }
+    const signature = Number.isInteger(index) && index >= 0 && manager ? cleanImage(imported.images[index]) : null;
+    kase.presentation = Object.assign(f, { signature, signatureOwner: signature ? String(manager).trim() : '' });
+  }
+
+  function runProps(n, theme) {
+    const out = {}, fonts = child(n, 'rFonts');
+    const face = attr(fonts, 'ascii') || attr(fonts, 'hAnsi');
+    if (face) out.font = face;
+    else {
+      const key = attr(fonts, 'asciiTheme') || attr(fonts, 'hAnsiTheme');
+      if (key) out.font = theme[/^major/.test(key) ? 'major' : 'minor'] || BASE.font;
+    }
+    const sz = attr(child(n, 'sz'), 'val');
+    if (sz != null) out.size = Number(sz) / 2;
+    for (const [tag, key] of [['b','bold'], ['i','italic']]) if (child(n, tag)) out[key] = bool(child(n, tag));
+    if (child(n, 'u')) out.underline = attr(child(n, 'u'), 'val') !== 'none';
+    return out;
+  }
+  function paraProps(n) {
+    const out = {}, spacing = child(n, 'spacing'), ind = child(n, 'ind');
+    const jc = attr(child(n, 'jc'), 'val');
+    if (jc) out.align = {both:'justify',distribute:'justify',start:'left',end:'right'}[jc] || jc;
+    for (const k of ['before', 'after', 'line']) if (attr(spacing, k) != null) out[k] = Number(attr(spacing, k));
+    if (attr(spacing, 'lineRule')) out.lineRule = attr(spacing, 'lineRule');
+    for (const k of ['firstLine', 'left', 'right']) if (attr(ind, k) != null) out[k] = Number(attr(ind, k));
+    if (attr(ind, 'hanging') != null) out.firstLine = -Number(attr(ind, 'hanging'));
+    return out;
+  }
+  function dominant(values, fallback) {
+    const counts = new Map();
+    for (const [s, weight] of values) {
+      const key = JSON.stringify(s);
+      counts.set(key, (counts.get(key) || 0) + weight);
+    }
+    const winner = [...counts].sort((a,b) => b[1] - a[1])[0];
+    return winner ? JSON.parse(winner[0]) : fallback;
+  }
+  async function read(bytes) {
+    const I = globalThis.ZImport;
+    const part = async name => {
+      const e = I.findEntry(bytes, name);
+      return e ? new TextDecoder().decode(await I.inflate(e)) : '';
+    };
+    const raw = await part('word/document.xml');
+    if (!raw) throw new Error('в файле нет документа Word');
+    const d = xml(raw), styles = xml(await part('word/styles.xml') || '<styles/>');
+    const themeDoc = xml(await part('word/theme/theme1.xml') || '<theme/>');
+    const theme = {};
+    for (const key of ['major', 'minor']) theme[key] = attr(child(all(themeDoc, key + 'Font')[0], 'latin'), 'typeface');
+    const defaults = all(styles, 'docDefaults')[0];
+    // Word's absent paragraph properties mean zero spacing/indent, not our fallback design.
+    const base = Object.assign({}, BASE, {size:11, firstLine:0, line:240},
+      paraProps(child(child(defaults, 'pPrDefault'), 'pPr')), runProps(child(child(defaults, 'rPrDefault'), 'rPr'), theme));
+    const styleMap = new Map(all(styles, 'style').map(s => [attr(s, 'styleId'), s]));
+    const normal = all(styles, 'style').find(s => attr(s, 'type') === 'paragraph' && attr(s, 'default') === '1');
+    function resolve(id, seen = new Set()) {
+      if (!id || seen.has(id)) return {};
+      seen.add(id);
+      const s = styleMap.get(id);
+      return Object.assign({}, resolve(attr(child(s, 'basedOn'), 'val'), seen), paraProps(child(s, 'pPr')), runProps(child(s, 'rPr'), theme));
+    }
+    const paragraphs = all(d, 'p').map(p => {
+      const text = all(p, 't').map(t => t.textContent).join('');
+      const pp = child(p, 'pPr');
+      const style = Object.assign({}, base, resolve(attr(normal, 'styleId')), resolve(attr(child(pp, 'pStyle'), 'val')), paraProps(pp));
+      const runs = all(p, 'r').map(r => {
+        const rpr = child(r, 'rPr');
+        return [Object.assign({}, style, resolve(attr(child(rpr, 'rStyle'), 'val')), runProps(rpr, theme)), Math.max(1, all(r, 't').map(t=>t.textContent).join('').length)];
+      });
+      return { node: p, text, style: cleanStyle(dominant(runs, style)) };
+    });
+    const titleAt = paragraphs.findIndex(p => /^(ЗАЯВЛЕНИЕ|ХОДАТАЙСТВО|ПРЕДЛОЖЕНИЕ)\s*$/i.test(p.text.trim()));
+    const body = paragraphs.filter((p,i) => p.text.length > 100 && (titleAt < 0 || i > titleAt) && p.style.align !== 'right');
+    const bodyStyle = dominant(body.map(p=>[p.style,p.text.length]), cleanStyle(base));
+    const headerStyle = dominant(paragraphs.filter((p,i)=>p.text.trim() && titleAt > 0 && i < titleAt).map(p=>[p.style,p.text.length]), Object.assign({},bodyStyle,{align:'right',firstLine:0}));
+    const titleStyle = titleAt >= 0 ? paragraphs[titleAt].style : Object.assign({},bodyStyle,{align:'center',firstLine:0,bold:true});
+    const managerParas = paragraphs.filter((p,i)=>i > paragraphs.length/2 && /управляющ/i.test(p.text) && p.text.length < 140);
+    const signatureStyle = managerParas.length ? managerParas[managerParas.length-1].style : Object.assign({},bodyStyle,{align:'left',firstLine:0});
+    const section = all(d, 'sectPr').pop(), pg = child(section,'pgSz'), margins = child(section,'pgMar');
+    const page = {};
+    for (const k of ['w','h']) page[k] = Number(attr(pg,k)) || PAGE[k];
+    for (const k of ['top','right','bottom','left']) page[k] = attr(margins,k) == null ? PAGE[k] : Number(attr(margins,k));
+    const relDoc = xml(await part('word/_rels/document.xml.rels') || '<Relationships/>');
+    const rels = new Map(all(relDoc, 'Relationship').map(r=>[attr(r,'Id'),r]));
+    let pageNumbers = false;
+    for (const r of rels.values()) if (/\/footer$/.test(attr(r,'Type') || '') && attr(r,'TargetMode') !== 'External') {
+      const target = attr(r,'Target');
+      if (/^[\w/-]+\.xml$/.test(target || '') && !target.includes('..')) pageNumbers = pageNumbers || /\bPAGE\b/.test(await part('word/' + target));
+    }
+    const images = [], warnings = [];
+    const sources = [{doc:d,rels}];
+    for (const r of rels.values()) {
+      const target = attr(r,'Target') || '';
+      if (!/\/(header|footer)$/.test(attr(r,'Type') || '') || attr(r,'TargetMode') === 'External' || !/^[\w-]+\.xml$/.test(target)) continue;
+      const content = await part('word/' + target);
+      if (!content) continue;
+      const links = xml(await part('word/_rels/' + target + '.rels') || '<Relationships/>');
+      sources.push({doc:xml(content),rels:new Map(all(links,'Relationship').map(x=>[attr(x,'Id'),x]))});
+    }
+    const refs = sources.flatMap(source=>all(source.doc,'blip').map(n=>({node:n,id:attr(n,'embed'),rels:source.rels})).concat(all(source.doc,'imagedata').map(n=>({node:n,id:attr(n,'id'),rels:source.rels}))));
+    for (const {node,id,rels:imageRels} of refs) {
+      const r = imageRels.get(id), target = attr(r,'Target') || '';
+      if (!r || attr(r,'TargetMode') === 'External' || !/\/image$/.test(attr(r,'Type') || '')) continue;
+      const path = target.startsWith('/word/') ? target.slice(1) : 'word/' + target.replace(/^\.\//,'');
+      if (!/^word\/media\/[^/]+\.(png|jpe?g)$/i.test(path)) { warnings.push('Некоторые изображения не поддерживаются: нужны PNG или JPEG.'); continue; }
+      const entry = I.findEntry(bytes,path); if (!entry) continue;
+      const data = await I.inflate(entry);
+      if (data.length > 280000) { warnings.push('Изображение больше 280 КБ: подпись не перенесена.'); continue; }
+      const png = data[0] === 137 && data[1] === 80 && data[2] === 78 && data[3] === 71;
+      const jpg = data[0] === 255 && data[1] === 216;
+      if (!png && !jpg) continue;
+      let container = node;
+      while (container.parentNode && !['inline','anchor','shape'].includes(container.localName)) container = container.parentNode;
+      const extent = all(container,'extent')[0];
+      let width = Number(attr(extent,'cx')), height = Number(attr(extent,'cy'));
+      if (!width || !height) {
+        const css = attr(container,'style') || '';
+        const length = key => { const m = new RegExp(key + ':\\s*([\\d.]+)(pt|in|cm|mm)').exec(css); return m ? Number(m[1])*({pt:12700,in:914400,cm:360000,mm:36000}[m[2]]) : 0; };
+        width = length('width'); height = length('height');
+      }
+      let binary = ''; for (let i=0;i<data.length;i+=8192) binary += String.fromCharCode(...data.subarray(i,i+8192));
+      const image = cleanImage({dataUrl:'data:image/' + (png?'png':'jpeg') + ';base64,' + btoa(binary),width:width||1440000,height:height||720000});
+      if (image && !images.some(x=>x.dataUrl===image.dataUrl)) images.push(image);
+      if (images.length === 8) { warnings.push('Показаны первые восемь изображений формы.'); break; }
+    }
+    return { format: normalize({version:1,page,roles:{body:bodyStyle,header:headerStyle,title:titleStyle,signature:signatureStyle},pageNumbers}), images, warnings:[...new Set(warnings)] };
+  }
+
+  function role(p) {
+    if (/header/.test(p.blockId || '')) return 'header';
+    if (/title/.test(p.blockId || '')) return 'title';
+    if (/^(sign|.*signature)$/.test(p.blockId || '')) return 'signature';
+    return 'body';
+  }
+  function style(p, f) {
+    const imported = normalize(f);
+    if (!imported) return Object.assign({},BASE,{align:p.align||'justify',bold:!!p.bold,firstLine:['right','center'].includes(p.align)?0:BASE.firstLine});
+    const r = role(p), s = Object.assign({},imported.roles[r]);
+    // Explicit formatting in the editor still wins for free-form paragraphs.
+    if (!p.blockId || p.freeStyle) { s.align = p.align || s.align; s.bold = !!p.bold; }
+    else if (r === 'body' && p.align && p.align !== 'justify') { s.align=p.align; s.firstLine=0; }
+    if (p.bold) s.bold = true;
+    return s;
+  }
+  function css(p, f) {
+    const s = style(p,f);
+    return `font-family:'${s.font}';font-size:${s.size}pt;font-weight:${s.bold?700:400};font-style:${s.italic?'italic':'normal'};text-decoration:${s.underline?'underline':'none'};text-align:${s.align};line-height:${s.lineRule==='auto'?s.line/240:s.line/20+'pt'};margin:${s.before/20}pt ${s.right/20}pt ${s.after/20}pt ${s.left/20}pt;text-indent:${s.firstLine/20}pt;`;
+  }
+  function signatureFor(p, f) { return role(p)==='signature' && /_{3,}/.test(p.text || '') && f && f.signatureOwner && ownerKey(p.text).includes(ownerKey(f.signatureOwner)) ? cleanImage(f.signature) : null; }
+  function imageHtml(s) {
+    s = cleanImage(s); if (!s) return '';
+    return `<img alt="Факсимильная подпись" src="${s.dataUrl}" style="width:${s.width/12700}pt;height:${s.height/12700}pt;max-width:100%;object-fit:contain;vertical-align:middle" contenteditable="false">`;
+  }
+  function paragraphHtml(p,f,text) {
+    const sig = signatureFor(p,f);
+    const value = sig ? text.replace(/_{3,}/,imageHtml(sig)) : text;
+    const effective = style(p, f);
+    return `<p class="${effective.align}${effective.bold?' b':''}" style="${esc(css(p,f))}">${value||'&nbsp;'}</p>`;
+  }
+  function pageCss(f) {
+    f=normalize(f); if(!f) return '';
+    const p=f.page;
+    return `box-sizing:border-box;width:${p.w/20}pt;max-width:100%;padding:${p.top/20}pt ${p.right/20}pt ${p.bottom/20}pt ${p.left/20}pt;`;
+  }
+  function importHtml(imported, manager) {
+    const f = imported.format, images = imported.images;
+    const selected = manager && images.length === 1 ? 0 : -1;
+    return `<h4>Оформление документа</h4><p>${esc(f.roles.body.font)}, ${f.roles.body.size} пт; интервалы, отступы и поля — из формы.</p>
+      <p>Выберите именно факсимиле управляющего. Логотипы и печати не следует использовать как подпись.</p>
+      <label for="imp-signature">Подпись для этого дела${manager ? ' — ' + esc(manager) : ''}</label>
+      <select id="imp-signature" ${manager ? '' : 'disabled'}>
+        <option value="-1" ${selected === -1 ? 'selected' : ''}>Без факсимильной подписи</option>
+        ${images.map((im,i)=>`<option value="${i}" ${i===selected?'selected':''}>Изображение ${i+1}</option>`).join('')}
+      </select>
+      ${images.map((im,i)=>`<div style="display:inline-block;margin:12px;padding:10px;background:white;color:black;border:1px solid #ccc"><p>Изображение ${i+1}</p>${imageHtml(im)}</div>`).join('')}
+      ${!images.length ? '<p>Поддерживаемых изображений в форме не найдено. Прежняя подпись этого дела будет снята.</p>' : ''}
+      ${!manager ? '<p>ФУ в форме не определён: факсимиле не будет добавлено.</p>' : ''}
+      ${imported.warnings.map(w=>`<p>${esc(w)}</p>`).join('')}
+      <p>Изображение сохраняется только в этом деле, в вашем браузере. При смене ФУ подпись отключается.</p>`;
+  }
+  globalThis.ZFormat = {importHtml,read,normalize,presentation,attach,style,css,role,signatureFor,imageHtml,paragraphHtml,pageCss,cleanImage,esc};
+})();
+</script>
 <script>/*
  * Модель данных, шаблонизатор и правила проверки.
  *
@@ -4972,7 +5221,8 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
 
   const ALIGN = { justify: 'both', center: 'center', right: 'right', left: 'left' };
 
-  function paragraphXml(p) {
+  function paragraphXml(p, format) {
+    if (format) return formattedParagraph(p, format);
     const jc = ALIGN[p.align] || 'both';
     // Красная строка нужна только в связном тексте: в шапке, заголовке
     // и подписи она разъезжается.
@@ -4990,6 +5240,34 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     return `<w:p>${pPr}${runs}</w:p>`;
   }
 
+  function signatureRun(image, id) {
+    return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">` +
+      `<wp:extent cx="${image.width}" cy="${image.height}"/><wp:docPr id="${id}" name="Signature"/>` +
+      `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
+      `<pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="Signature"/><pic:cNvPicPr/></pic:nvPicPr>` +
+      `<pic:blipFill><a:blip r:embed="rIdSignature"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+      `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${image.width}" cy="${image.height}"/></a:xfrm>` +
+      `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>` +
+      `</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+  }
+  function formattedParagraph(p, format) {
+    const F = globalThis.ZFormat, s = F.style(p, format);
+    const indent = s.firstLine < 0 ? `w:hanging="${-s.firstLine}"` : `w:firstLine="${s.firstLine}"`;
+    const pPr = `<w:pPr><w:spacing w:before="${s.before}" w:after="${s.after}" w:line="${s.line}" w:lineRule="${s.lineRule}"/>` +
+      `<w:jc w:val="${ALIGN[s.align] || 'both'}"/><w:ind w:left="${s.left}" w:right="${s.right}" ${indent}/></w:pPr>`;
+    const rPr = `<w:rPr><w:rFonts w:ascii="${esc(s.font)}" w:hAnsi="${esc(s.font)}" w:cs="${esc(s.font)}"/>` +
+      `<w:sz w:val="${Math.round(s.size*2)}"/><w:szCs w:val="${Math.round(s.size*2)}"/>` +
+      (s.bold ? '<w:b/>' : '') + (s.italic ? '<w:i/>' : '') + (s.underline ? '<w:u w:val="single"/>' : '') + '</w:rPr>';
+    const run = text => String(text).split('\t').map((t,i)=>(i?'<w:r><w:tab/></w:r>':'') + `<w:r>${rPr}<w:t xml:space="preserve">${esc(t)}</w:t></w:r>`).join('');
+    const image = F.signatureFor(p, format);
+    let runs = run(p.text);
+    if (image) {
+      const match = /_{3,}/.exec(p.text);
+      runs = run(p.text.slice(0,match.index)) + signatureRun(image, p.pictureId || 1) + run(p.text.slice(match.index+match[0].length));
+    }
+    return `<w:p>${pPr}${runs}</w:p>`;
+  }
+
   const CELL_ALIGN = { left: 'left', right: 'right', center: 'center' };
 
   /**
@@ -4997,8 +5275,9 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
    * авторазметку, но тогда узкая графа «Дней» растягивается на треть листа.
    * Шапка помечена tblHeader — при переносе на следующий лист она повторится.
    */
-  function tableXml(t) {
-    const width = PAGE.w - PAGE.left - PAGE.right;
+  function tableXml(t, format) {
+    const page = format ? format.page : PAGE;
+    const width = page.w - page.left - page.right;
     const weights = t.head.map((h, i) => (t.align && t.align[i] === 'left' ? 3 : 1));
     const totalWeight = weights.reduce((a, b) => a + b, 0);
     const widths = weights.map((w) => Math.round(width * w / totalWeight));
@@ -5007,7 +5286,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
       const jc = CELL_ALIGN[(t.align || [])[i]] || 'left';
       const rPr = opts && opts.bold ? '<w:rPr><w:b/></w:rPr>' : '';
       return `<w:tc><w:tcPr><w:tcW w:w="${widths[i]}" w:type="dxa"/></w:tcPr>` +
-        `<w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/>` +
+        `<w:p><w:pPr><w:spacing w:after="0" w:line="${format ? format.roles.body.line : 240}" w:lineRule="${format ? format.roles.body.lineRule : 'auto'}"/>` +
         `<w:jc w:val="${jc}"/></w:pPr>` +
         `<w:r>${rPr}<w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p></w:tc>`;
     };
@@ -5033,16 +5312,17 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
       '<w:p><w:pPr><w:spacing w:after="0"/></w:pPr></w:p>';
   }
 
-  function documentXml(paras) {
-    const body = paras.map((p) => (p.kind === 'table' ? tableXml(p) : paragraphXml(p))).join('');
+  function documentXml(paras, format) {
+    const page = format ? format.page : PAGE;
+    const body = paras.map((p,i) => (p.kind === 'table' ? tableXml(p, format) : paragraphXml(Object.assign({},p,{pictureId:i+1}), format))).join('');
     const sect = '<w:sectPr>' +
-      '<w:footerReference w:type="default" r:id="rId2"/>' +
-      `<w:pgSz w:w="${PAGE.w}" w:h="${PAGE.h}"/>` +
-      `<w:pgMar w:top="${PAGE.top}" w:right="${PAGE.right}" w:bottom="${PAGE.bottom}" ` +
-      `w:left="${PAGE.left}" w:header="708" w:footer="708" w:gutter="0"/>` +
+      ((!format || format.pageNumbers) ? '<w:footerReference w:type="default" r:id="rId2"/>' : '') +
+      `<w:pgSz w:w="${page.w}" w:h="${page.h}"/>` +
+      `<w:pgMar w:top="${page.top}" w:right="${page.right}" w:bottom="${page.bottom}" ` +
+      `w:left="${page.left}" w:header="708" w:footer="708" w:gutter="0"/>` +
       '</w:sectPr>';
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-      `<w:document xmlns:w="${NS_W}" xmlns:r="${NS_R}"><w:body>${body}${sect}</w:body></w:document>`;
+      `<w:document xmlns:w="${NS_W}" xmlns:r="${NS_R}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${body}${sect}</w:body></w:document>`;
   }
 
   const STYLES_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
@@ -5112,17 +5392,28 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     '<Application>Конструктор заявлений</Application></Properties>';
 
   /** Готовый .docx как Uint8Array. */
-  function docxBytes(paras, title) {
-    return zip([
-      { name: '[Content_Types].xml', data: CONTENT_TYPES },
+  function docxBytes(paras, title, presentation) {
+    const F = globalThis.ZFormat;
+    const normalized = F && F.normalize(presentation);
+    const format = normalized && Object.assign(normalized, {signature:F.cleanImage(presentation.signature),signatureOwner:presentation.signatureOwner});
+    const image = format && paras.some(p=>F.signatureFor(p,format)) ? format.signature : null;
+    const ext = image && image.dataUrl.startsWith('data:image/png;') ? 'png' : 'jpeg';
+    const types = image ? CONTENT_TYPES.replace('</Types>', `<Default Extension="${ext}" ContentType="image/${ext}"/></Types>`) : CONTENT_TYPES;
+    const rels = image ? DOC_RELS.replace('</Relationships>', `<Relationship Id="rIdSignature" Type="${NS_R}/image" Target="media/signature.${ext}"/></Relationships>`) : DOC_RELS;
+    const style = format ? format.roles.body : null;
+    const styles = style ? STYLES_XML.replace(/Times New Roman/g, esc(style.font)).replace(/w:val="28"/g, `w:val="${Math.round(style.size*2)}"`) : STYLES_XML;
+    const files = [
+      { name: '[Content_Types].xml', data: types },
       { name: '_rels/.rels', data: ROOT_RELS },
       { name: 'docProps/core.xml', data: coreXml(title || 'Заявление') },
       { name: 'docProps/app.xml', data: APP_XML },
-      { name: 'word/_rels/document.xml.rels', data: DOC_RELS },
-      { name: 'word/document.xml', data: documentXml(paras) },
-      { name: 'word/styles.xml', data: STYLES_XML },
+      { name: 'word/_rels/document.xml.rels', data: rels },
+      { name: 'word/document.xml', data: documentXml(paras, format) },
+      { name: 'word/styles.xml', data: styles },
       { name: 'word/footer1.xml', data: FOOTER_XML }
-    ]);
+    ];
+    if (image) files.push({name:`word/media/signature.${ext}`,data:Uint8Array.from(atob(image.dataUrl.split(',')[1]), c=>c.charCodeAt(0))});
+    return zip(files);
   }
 
   /* ================= листы A4 для печати ================= */
@@ -5138,8 +5429,9 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     .map((c, i) => `<${tag} class="${(align || [])[i] || 'left'}">${esc(c)}</${tag}>`).join('');
 
   /** Таблица целиком — для предпросмотра, где резать по страницам не нужно. */
-  const tableHtml = (t) =>
-    '<table class="dt"><thead><tr>' + cellsHtml(t.head, t.align, 'th') + '</tr></thead><tbody>' +
+  const tableStyle = f => f ? ` style="font-family:'${esc(f.roles.body.font)}';font-size:${f.roles.body.size}pt;line-height:${f.roles.body.lineRule==='auto'?f.roles.body.line/240:f.roles.body.line/20+'pt'}"` : '';
+  const tableHtml = (t, format) =>
+    '<table class="dt"' + tableStyle(format) + '><thead><tr>' + cellsHtml(t.head, t.align, 'th') + '</tr></thead><tbody>' +
     t.rows.map((r) => '<tr>' + cellsHtml(r, t.align, 'td') + '</tr>').join('') +
     (t.total ? '<tr class="tot">' + cellsHtml(t.total, t.align, 'td') + '</tr>' : '') +
     '</tbody></table>' + (t.note ? `<p class="dnote">${esc(t.note)}</p>` : '');
@@ -5164,14 +5456,14 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
   }
 
   /** Один кусок в разметку. Строка таблицы меряется вместе с шапкой. */
-  function itemHtml(item, withHead) {
+  function itemHtml(item, withHead, format) {
     if (item.type === 'p') {
       return item.p.note
         ? `<p class="dnote">${esc(item.p.text)}</p>`
-        : paraHtml(item.p, item.i);
+        : format ? globalThis.ZFormat.paragraphHtml(item.p, format, esc(item.p.text)) : paraHtml(item.p, item.i);
     }
     const t = item.table;
-    return '<table class="dt"><thead><tr>' +
+    return '<table class="dt"' + tableStyle(format) + '><thead><tr>' +
       cellsHtml(t.head, t.align, 'th') + '</tr></thead><tbody><tr' +
       (item.total ? ' class="tot"' : '') + '>' + cellsHtml(item.cells, t.align, 'td') +
       '</tr></tbody></table>';
@@ -5186,22 +5478,25 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
   function buildSheets(paras, opts) {
     const doc = (opts && opts.document) || globalThis.document;
     const items = flow(paras);
+    const F = globalThis.ZFormat, format = opts && opts.format;
+    const page = format ? format.page : PAGE;
+    const sheet = format ? {w:page.w/20*25.4/72,h:page.h/20*25.4/72,top:page.top/20*25.4/72,right:page.right/20*25.4/72,bottom:page.bottom/20*25.4/72,left:page.left/20*25.4/72} : SHEET;
 
     const box = doc.createElement('div');
     box.className = 'docmeasure';
-    box.style.width = (SHEET.w - SHEET.left - SHEET.right) + 'mm';
+    box.style.width = (sheet.w - sheet.left - sheet.right) + 'mm';
     // Каждый кусок меряется отдельной обёрткой: у строки таблицы своя высота,
     // а шапка добавляется к первой строке на листе, и её высоту надо знать.
-    box.innerHTML = items.map((it) => '<div class="mi">' + itemHtml(it) + '</div>').join('');
+    box.innerHTML = items.map((it) => '<div class="mi">' + itemHtml(it, false, format) + '</div>').join('');
     doc.body.appendChild(box);
 
     const heights = [...box.children].map((n) => n.getBoundingClientRect().height);
     // Высота одной только шапки таблицы — цена переноса на новый лист.
     const headBox = doc.createElement('div');
     headBox.className = 'docmeasure';
-    headBox.style.width = (SHEET.w - SHEET.left - SHEET.right) + 'mm';
+    headBox.style.width = (sheet.w - sheet.left - sheet.right) + 'mm';
     headBox.innerHTML = items.map((it) => '<div class="mi">' +
-      (it.type === 'row' ? '<table class="dt"><thead><tr>' +
+      (it.type === 'row' ? '<table class="dt"' + tableStyle(format) + '><thead><tr>' +
         cellsHtml(it.table.head, it.table.align, 'th') + '</tr></thead></table>' : '') + '</div>').join('');
     doc.body.appendChild(headBox);
     const headHeights = [...headBox.children].map((n) => n.getBoundingClientRect().height);
@@ -5209,7 +5504,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     box.remove();
     headBox.remove();
 
-    const limit = CONTENT_H * MM;
+    const limit = (sheet.h - sheet.top - sheet.bottom) * MM;
     const pages = [[]];
     let used = 0;
 
@@ -5224,18 +5519,19 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     }
 
     const total = pages.length;
-    return pages.map((idx, n) =>
-      '<section class="sheet"><div class="sheetbody">' + renderPage(items, idx) + '</div>' +
-      `<div class="sheetnum">${n + 1} из ${total}</div></section>`).join('');
+    const sheetStyle = format ? F.pageCss(format) + `max-width:none;min-height:${sheet.h}mm;` : '';
+    return (format ? `<style>@media print{@page{size:${sheet.w}mm ${sheet.h}mm;margin:0}}</style>` : '') + pages.map((idx, n) =>
+      `<section class="sheet" style="${esc(sheetStyle)}"><div class="sheetbody">` + renderPage(items, idx, format) + '</div>' +
+      ((!format || format.pageNumbers) ? `<div class="sheetnum">${n + 1} из ${total}</div>` : '') + '</section>').join('');
   }
 
   /** Соседние строки одной таблицы собираются обратно в одну таблицу с шапкой. */
-  function renderPage(items, idx) {
+  function renderPage(items, idx, format) {
     const out = [];
     let open = null;
     const close = () => {
       if (!open) return;
-      out.push('<table class="dt"><thead><tr>' + cellsHtml(open.t.head, open.t.align, 'th') +
+      out.push('<table class="dt"' + tableStyle(format) + '><thead><tr>' + cellsHtml(open.t.head, open.t.align, 'th') +
         '</tr></thead><tbody>' + open.rows.join('') + '</tbody></table>');
       open = null;
     };
@@ -5248,7 +5544,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
           cellsHtml(item.cells, item.table.align, 'td') + '</tr>');
       } else {
         close();
-        out.push(itemHtml(item));
+        out.push(itemHtml(item, false, format));
       }
     }
     close();
@@ -5299,6 +5595,8 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
   const S = globalThis.ZStore;
   const X = globalThis.ZDoc;
   const IMP = globalThis.ZImport;
+  const F = globalThis.ZFormat;
+  const formatOf = c => F.presentation(c, db.profile);
   const OKB = globalThis.ZOkb;
   const P = globalThis.OKBParser;
 
@@ -5317,10 +5615,10 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       touch();
-      if (!S.save(db)) note('Не удалось сохранить: в браузере отключено локальное хранилище.');
+      if (!S.save(db)) note('Не удалось сохранить: хранилище браузера недоступно или переполнено. Выгрузите резервную копию.');
     }, 200);
   }
-  const saveNow = () => { clearTimeout(saveTimer); touch(); S.save(db); };
+  const saveNow = () => { clearTimeout(saveTimer); touch(); const saved = S.save(db); if (!saved) note('Не удалось сохранить изменения в браузере. Выгрузите резервную копию, прежде чем закрывать страницу.'); return saved; };
 
   /**
    * Отметка «когда дело трогали в последний раз». Ставится только при работе
@@ -5642,8 +5940,20 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     return head + body;
   }
 
+  function formatPanel(c) {
+    const f = formatOf(c);
+    if (!f) return '';
+    const hasOldSignature = !!(c.presentation && c.presentation.signature);
+    return `<div class="card"><h3>Оформление печатной формы</h3>
+      <p>${esc(f.roles.body.font)}, ${f.roles.body.size} пт. Поля и параметры абзацев перенесены из загруженного DOCX.</p>
+      ${f.signature ? `<p>Факсимиле ФУ этого дела:</p>${F.imageHtml(f.signature)}
+        <button class="btn btn-sm" data-act="remove-facsimile">Не использовать подпись</button>` :
+        `<p class="hint">${hasOldSignature ? 'ФУ изменился — прежняя подпись отключена. Загрузите форму текущего ФУ.' : 'Факсимильная подпись не выбрана.'}</p>`}
+      <p class="hint">Для смены оформления или подписи загрузите новую печатную форму. Данные остаются в этом браузере и входят в резервную копию.</p></div>`;
+  }
+
   function caseReqTab(c, debtor) {
-    return `<div class="card">
+    return `${formatPanel(c)}<div class="card">
         <h3>Суд и дело</h3>
         <div class="form">
           ${field({ label: 'Арбитражный суд', bind: 'case.court', required: true, placeholder: 'Арбитражный суд города Москвы' })}
@@ -6343,7 +6653,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
             <div class="ph"><h3>${esc(kind.name)}</h3>
               <span class="m">${free ? 'свободная правка' : esc(c.number || 'дело') + ' · ' + esc(S.partyShort(S.debtorOf(c)) || 'должник')}</span></div>
             ${free ? freeBar() : ''}
-            <div class="paper${free ? ' edit' : ''}" id="paper"${free ? ' contenteditable="true" spellcheck="true"' : ''}>${previewHtml(c, d, st)}</div>
+            <div class="paper${free ? ' edit' : ''}" id="paper" style="${attr(F.pageCss(formatOf(c)))}"${free ? ' contenteditable="true" spellcheck="true"' : ''}>${previewHtml(c, d, st)}</div>
           </div>
           <div class="check" id="check">${checkPanel(c, d, st)}</div>
         </div>
@@ -6385,11 +6695,11 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     const paras = S.buildDocument(db, c, d, { mark: true, statement: st });
     if (!paras.length) return '<p class="left" style="color:#8A867F">Не включён ни один блок.</p>';
     return paras.map((p) => {
-      if (p.kind === 'table') return X.tableHtml(p);
+      if (p.kind === 'table') return X.tableHtml(p, formatOf(c));
       const text = esc(p.text)
         .split(S.MISS_A).join('<span class="miss">')
         .split(S.MISS_B).join('</span>');
-      return `<p class="${p.align}${p.bold ? ' b' : ''}">${text || '&nbsp;'}</p>`;
+      return F.paragraphHtml(p, formatOf(c), text);
     }).join('');
   }
 
@@ -6417,9 +6727,9 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
       if (p.kind === 'table') {
         const tid = 't' + i;
         freeTables.set(tid, p);
-        return `<div class="dtwrap" data-tid="${tid}" contenteditable="false">${X.tableHtml(p)}</div>`;
+        return `<div class="dtwrap" data-tid="${tid}" contenteditable="false">${X.tableHtml(p, formatOf(currentCase()))}</div>`;
       }
-      return `<p class="${p.align}${p.bold ? ' b' : ''}">${esc(p.text) || '<br>'}</p>`;
+      return F.paragraphHtml(p, formatOf(currentCase()), esc(p.text) || '<br>').replace('<p ', `<p data-block-id="${attr(p.blockId || '')}" `);
     }).join('');
   }
 
@@ -6430,12 +6740,17 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
       const tid = el.dataset && el.dataset.tid;
       if (tid) { const t = freeTables.get(tid); if (t) out.push(t); continue; }
       const cls = el.className || '';
+      const copy = el.cloneNode(true);
+      for (const img of copy.querySelectorAll('img')) img.replaceWith(document.createTextNode('_________________'));
+      for (const br of copy.querySelectorAll('br')) br.replaceWith(document.createTextNode('\n'));
       const align = ['center', 'right', 'left'].find((a) => cls.split(/\s+/).includes(a)) || '';
       out.push({
         kind: 'p',
-        text: (el.innerText || '').replace(/\u00A0/g, ' ').replace(/\n+$/, ''),
+        text: (copy.textContent || '').replace(/\u00A0/g, ' ').replace(/\n+$/, ''),
         align: align,
-        bold: cls.split(/\s+/).includes('b')
+        bold: cls.split(/\s+/).includes('b'),
+        blockId: el.dataset.blockId || undefined,
+        freeStyle: true
       });
     }
     return out.length ? out : [S.newPara()];
@@ -6460,12 +6775,15 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     if (what === 'align') {
       for (const el of picked) {
         el.classList.remove('center', 'right', 'left');
+        el.classList.remove('justify');
         if (value) el.classList.add(value);
+        el.style.textAlign = value || 'justify';
+        el.style.textIndent = ['right','center'].includes(value) ? '0' : '';
       }
     } else {
       // Полужирность — свойство всего абзаца, а не выделенных слов.
       const on = !picked.every((el) => el.classList.contains('b'));
-      for (const el of picked) el.classList.toggle('b', on);
+      for (const el of picked) { el.classList.toggle('b', on); el.style.fontWeight = on ? '700' : '400'; }
     }
     st.free.items = freeRead(root);
     save();
@@ -6751,7 +7069,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
 
     openModal(`<h3>Листы: ${esc(S.kindOf(st).name.toLowerCase())}</h3>
       <p class="lead">Так документ ляжет на бумагу и в PDF. Печать → «Сохранить как PDF».</p>
-      <div class="sheets" id="sheets">${X.buildSheets(paras)}</div>
+      <div class="sheets" id="sheets">${X.buildSheets(paras, {format:formatOf(c)})}</div>
       <div class="foot">
         <span class="left m" id="sheet-count"></span>
         <button class="btn" data-act="modal-close">Закрыть</button>
@@ -6775,11 +7093,13 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     const box = $('#sheets', root);
     if (!box) return;
     const avail = box.clientWidth - 36;
-    const z = avail > 0 ? Math.min(1, avail / (210 * X.MM)) : 1;
+    const first = $('.sheet', box);
+    const width = first ? first.offsetWidth : 210 * X.MM;
+    const z = avail > 0 ? Math.min(1, avail / width) : 1;
     box.style.setProperty('--zoom', z.toFixed(3));
     // При масштабе transform не сжимает занимаемую высоту — компенсируем вручную,
     // иначе под последним листом остаётся полоса пустоты.
-    for (const s of $$('.sheet', box)) s.style.marginBottom = (z < 1 ? (z - 1) * 297 * X.MM + 14 : 14) + 'px';
+    for (const s of $$('.sheet', box)) s.style.marginBottom = (z < 1 ? (z - 1) * s.offsetHeight + 14 : 14) + 'px';
   }
 
   function versionsModal() {
@@ -7005,7 +7325,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     const name = X.safeName(S.kindOf(st).file + ' — ' + (c.number || 'дело') + ' — ' +
       (S.partyShort(S.counterpartyOf(c, d)) || 'контрагент'));
     const make = () => {
-      X.download(X.docxBytes(paras, name), name + '.docx', X.DOCX_MIME);
+      X.download(X.docxBytes(paras, name, formatOf(c)), name + '.docx', X.DOCX_MIME);
       if (st.status !== 'ready' && check.ok) { st.status = 'ready'; saveNow(); }
     };
 
@@ -7094,9 +7414,11 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     const file = await pickFile('.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     if (!file) return;
 
-    let data;
+    let data, imported;
     try {
-      data = IMP.parsePrintForm(await IMP.readDocx(new Uint8Array(await file.arrayBuffer())));
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      data = IMP.parsePrintForm(await IMP.readDocx(bytes));
+      imported = await F.read(bytes);
     } catch (e) {
       return note('Не удалось прочитать файл: ' + (e && e.message ? e.message : e));
     }
@@ -7116,6 +7438,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
       <p class="lead">Распознано ${shown.length} ${D.plural(shown.length, 'поле', 'поля', 'полей')}.
         Проверьте и подтвердите — пустые значения ничего не затрут.</p>
       <table><tbody>${rows}</tbody></table>
+      ${F.importHtml(imported, data.managerName)}
       ${lost.length ? `<div class="note calm" style="margin-top:14px">Не нашлось: ${esc(lost.join(', '))}.
         Эти поля заполните руками.</div>` : ''}
       <div class="foot">
@@ -7125,10 +7448,11 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
       </div>`, (root, close) => {
       const finish = (kase) => {
         const respondent = applyPrintForm(kase, data);
+        F.attach(kase, imported, Number($('#imp-signature', root).value), data.managerName);
         // Ответчика из формы сразу подставляем в новую сделку — иначе его
         // придётся выбирать руками, хотя приложение его уже знает.
         if (respondent) for (const deal of kase.deals) if (!deal.counterpartyId) deal.counterpartyId = respondent.id;
-        saveNow();
+        if (!saveNow()) return;
         close();
         go('#/case/' + kase.id);
         render();
@@ -7711,6 +8035,9 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
 
       case 'save-version': saveVersion(); break;
       case 'versions': versionsModal(); break;
+      case 'remove-facsimile':
+        if (c && c.presentation) { c.presentation.signature = null; c.presentation.signatureOwner = ''; saveNow(); render(); }
+        break;
       case 'preview-sheets': sheetsModal(id ? S.findStatement(d, id) : currentDoc()); break;
       case 'export-docx': exportDocx(id ? S.findStatement(d, id) : currentDoc()); break;
 

@@ -24,6 +24,8 @@
   const S = globalThis.ZStore;
   const X = globalThis.ZDoc;
   const IMP = globalThis.ZImport;
+  const F = globalThis.ZFormat;
+  const formatOf = c => F.presentation(c, db.profile);
 
   /* ================= хранение ================= */
 
@@ -46,8 +48,9 @@
     const d = deal();
     if (d) d.updatedAt = new Date().toISOString();
     db.ui.savedAt = new Date().toISOString();
-    try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { /* ничего */ }
+    try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { savedState('busy'); note('Не удалось сохранить изменения. Выгрузите резервную копию перед закрытием страницы.'); return false; }
     savedState('ok');
+    return true;
   }
   function save() { savedState('busy'); clearTimeout(timer); timer = setTimeout(writeNow, 350); }
   window.addEventListener('beforeunload', writeNow);
@@ -627,9 +630,9 @@
   function sheetHtml(c, d) {
     const paras = S.buildDocument(db, c, d, { mark: true, statement: stmt(d) });
     return paras.map((p) => {
-      if (p.kind === 'table') return X.tableHtml(p);
+      if (p.kind === 'table') return X.tableHtml(p, formatOf(c));
       const text = esc(p.text).split(S.MISS_A).join('<span class="miss">').split(S.MISS_B).join('</span>');
-      return `<p class="${p.align}${p.bold ? ' b' : ''}">${text || '&nbsp;'}</p>`;
+      return F.paragraphHtml(p, formatOf(c), text);
     }).join('');
   }
 
@@ -638,7 +641,7 @@
     if (!c || !d) return;
     const st = stmt(d);
     const name = X.safeName('Заявление — ' + (c.number || 'дело') + ' — ' + (S.partyShort(S.counterpartyOf(c, d)) || 'контрагент'));
-    X.download(X.docxBytes(S.buildDocument(db, c, d, { mark: false, statement: st }), name), name + '.docx', X.DOCX_MIME);
+    X.download(X.docxBytes(S.buildDocument(db, c, d, { mark: false, statement: st }), name, formatOf(c)), name + '.docx', X.DOCX_MIME);
     if (S.validate(db, c, d, st).ok) st.status = 'ready';
     writeNow();
   }
@@ -773,14 +776,22 @@
   async function importForm() {
     const [file] = await pickFiles('.docx');
     if (!file) return;
-    let data;
-    try { data = IMP.parsePrintForm(await IMP.readDocx(new Uint8Array(await file.arrayBuffer()))); } catch (e) {
+    let data, imported;
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      data = IMP.parsePrintForm(await IMP.readDocx(bytes)); imported = await F.read(bytes);
+    } catch (e) {
       return note('Не удалось прочитать файл: ' + (e && e.message ? e.message : e));
     }
     if (!data.court && !data.caseNumber && !data.debtorName) return note('В файле нет ни суда, ни номера дела, ни должника — похоже, это не печатная форма.');
-    applyPrintForm(kase(), deal(), data);
-    writeNow(); render();
-    toast('Заполнено из печатной формы');
+    const c = kase(), d = deal();
+    const close = modal(`<h3>Оформление и подпись</h3>${F.importHtml(imported, data.managerName)}
+      <div class="foot"><button class="btn" data-close>Отмена</button><button class="btn pri" id="import-apply">Применить форму</button></div>`);
+    $('#import-apply').addEventListener('click', () => {
+      applyPrintForm(c, d, data);
+      F.attach(c, imported, Number($('#imp-signature').value), data.managerName);
+      if (!writeNow()) return; close(); render(); toast('Заполнено из печатной формы');
+    });
   }
 
   function addFiles(files) {
@@ -981,7 +992,7 @@
       case 'preview':
         modal(`<div style="display:flex;align-items:center;gap:10px"><h3 style="flex:1">Предпросмотр</h3>
           <button class="btn sm" data-act="download">${icon('down')}Скачать</button><button class="btn sm" data-close>Закрыть</button></div>
-          <div class="paper">${sheetHtml(c, d)}</div>`, true);
+          <div class="paper" style="${esc(F.pageCss(formatOf(c)))}">${sheetHtml(c, d)}</div>`, true);
         break;
 
       case 'theme': db.ui.theme = id; applyTheme(); writeNow(); render(); break;

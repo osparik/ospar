@@ -128,7 +128,8 @@
 
   const ALIGN = { justify: 'both', center: 'center', right: 'right', left: 'left' };
 
-  function paragraphXml(p) {
+  function paragraphXml(p, format) {
+    if (format) return formattedParagraph(p, format);
     const jc = ALIGN[p.align] || 'both';
     // Красная строка нужна только в связном тексте: в шапке, заголовке
     // и подписи она разъезжается.
@@ -146,6 +147,34 @@
     return `<w:p>${pPr}${runs}</w:p>`;
   }
 
+  function signatureRun(image, id) {
+    return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">` +
+      `<wp:extent cx="${image.width}" cy="${image.height}"/><wp:docPr id="${id}" name="Signature"/>` +
+      `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
+      `<pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="Signature"/><pic:cNvPicPr/></pic:nvPicPr>` +
+      `<pic:blipFill><a:blip r:embed="rIdSignature"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+      `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${image.width}" cy="${image.height}"/></a:xfrm>` +
+      `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>` +
+      `</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+  }
+  function formattedParagraph(p, format) {
+    const F = globalThis.ZFormat, s = F.style(p, format);
+    const indent = s.firstLine < 0 ? `w:hanging="${-s.firstLine}"` : `w:firstLine="${s.firstLine}"`;
+    const pPr = `<w:pPr><w:spacing w:before="${s.before}" w:after="${s.after}" w:line="${s.line}" w:lineRule="${s.lineRule}"/>` +
+      `<w:jc w:val="${ALIGN[s.align] || 'both'}"/><w:ind w:left="${s.left}" w:right="${s.right}" ${indent}/></w:pPr>`;
+    const rPr = `<w:rPr><w:rFonts w:ascii="${esc(s.font)}" w:hAnsi="${esc(s.font)}" w:cs="${esc(s.font)}"/>` +
+      `<w:sz w:val="${Math.round(s.size*2)}"/><w:szCs w:val="${Math.round(s.size*2)}"/>` +
+      (s.bold ? '<w:b/>' : '') + (s.italic ? '<w:i/>' : '') + (s.underline ? '<w:u w:val="single"/>' : '') + '</w:rPr>';
+    const run = text => String(text).split('\t').map((t,i)=>(i?'<w:r><w:tab/></w:r>':'') + `<w:r>${rPr}<w:t xml:space="preserve">${esc(t)}</w:t></w:r>`).join('');
+    const image = F.signatureFor(p, format);
+    let runs = run(p.text);
+    if (image) {
+      const match = /_{3,}/.exec(p.text);
+      runs = run(p.text.slice(0,match.index)) + signatureRun(image, p.pictureId || 1) + run(p.text.slice(match.index+match[0].length));
+    }
+    return `<w:p>${pPr}${runs}</w:p>`;
+  }
+
   const CELL_ALIGN = { left: 'left', right: 'right', center: 'center' };
 
   /**
@@ -153,8 +182,9 @@
    * авторазметку, но тогда узкая графа «Дней» растягивается на треть листа.
    * Шапка помечена tblHeader — при переносе на следующий лист она повторится.
    */
-  function tableXml(t) {
-    const width = PAGE.w - PAGE.left - PAGE.right;
+  function tableXml(t, format) {
+    const page = format ? format.page : PAGE;
+    const width = page.w - page.left - page.right;
     const weights = t.head.map((h, i) => (t.align && t.align[i] === 'left' ? 3 : 1));
     const totalWeight = weights.reduce((a, b) => a + b, 0);
     const widths = weights.map((w) => Math.round(width * w / totalWeight));
@@ -163,7 +193,7 @@
       const jc = CELL_ALIGN[(t.align || [])[i]] || 'left';
       const rPr = opts && opts.bold ? '<w:rPr><w:b/></w:rPr>' : '';
       return `<w:tc><w:tcPr><w:tcW w:w="${widths[i]}" w:type="dxa"/></w:tcPr>` +
-        `<w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/>` +
+        `<w:p><w:pPr><w:spacing w:after="0" w:line="${format ? format.roles.body.line : 240}" w:lineRule="${format ? format.roles.body.lineRule : 'auto'}"/>` +
         `<w:jc w:val="${jc}"/></w:pPr>` +
         `<w:r>${rPr}<w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p></w:tc>`;
     };
@@ -189,16 +219,17 @@
       '<w:p><w:pPr><w:spacing w:after="0"/></w:pPr></w:p>';
   }
 
-  function documentXml(paras) {
-    const body = paras.map((p) => (p.kind === 'table' ? tableXml(p) : paragraphXml(p))).join('');
+  function documentXml(paras, format) {
+    const page = format ? format.page : PAGE;
+    const body = paras.map((p,i) => (p.kind === 'table' ? tableXml(p, format) : paragraphXml(Object.assign({},p,{pictureId:i+1}), format))).join('');
     const sect = '<w:sectPr>' +
-      '<w:footerReference w:type="default" r:id="rId2"/>' +
-      `<w:pgSz w:w="${PAGE.w}" w:h="${PAGE.h}"/>` +
-      `<w:pgMar w:top="${PAGE.top}" w:right="${PAGE.right}" w:bottom="${PAGE.bottom}" ` +
-      `w:left="${PAGE.left}" w:header="708" w:footer="708" w:gutter="0"/>` +
+      ((!format || format.pageNumbers) ? '<w:footerReference w:type="default" r:id="rId2"/>' : '') +
+      `<w:pgSz w:w="${page.w}" w:h="${page.h}"/>` +
+      `<w:pgMar w:top="${page.top}" w:right="${page.right}" w:bottom="${page.bottom}" ` +
+      `w:left="${page.left}" w:header="708" w:footer="708" w:gutter="0"/>` +
       '</w:sectPr>';
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-      `<w:document xmlns:w="${NS_W}" xmlns:r="${NS_R}"><w:body>${body}${sect}</w:body></w:document>`;
+      `<w:document xmlns:w="${NS_W}" xmlns:r="${NS_R}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${body}${sect}</w:body></w:document>`;
   }
 
   const STYLES_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
@@ -268,17 +299,28 @@
     '<Application>Конструктор заявлений</Application></Properties>';
 
   /** Готовый .docx как Uint8Array. */
-  function docxBytes(paras, title) {
-    return zip([
-      { name: '[Content_Types].xml', data: CONTENT_TYPES },
+  function docxBytes(paras, title, presentation) {
+    const F = globalThis.ZFormat;
+    const normalized = F && F.normalize(presentation);
+    const format = normalized && Object.assign(normalized, {signature:F.cleanImage(presentation.signature),signatureOwner:presentation.signatureOwner});
+    const image = format && paras.some(p=>F.signatureFor(p,format)) ? format.signature : null;
+    const ext = image && image.dataUrl.startsWith('data:image/png;') ? 'png' : 'jpeg';
+    const types = image ? CONTENT_TYPES.replace('</Types>', `<Default Extension="${ext}" ContentType="image/${ext}"/></Types>`) : CONTENT_TYPES;
+    const rels = image ? DOC_RELS.replace('</Relationships>', `<Relationship Id="rIdSignature" Type="${NS_R}/image" Target="media/signature.${ext}"/></Relationships>`) : DOC_RELS;
+    const style = format ? format.roles.body : null;
+    const styles = style ? STYLES_XML.replace(/Times New Roman/g, esc(style.font)).replace(/w:val="28"/g, `w:val="${Math.round(style.size*2)}"`) : STYLES_XML;
+    const files = [
+      { name: '[Content_Types].xml', data: types },
       { name: '_rels/.rels', data: ROOT_RELS },
       { name: 'docProps/core.xml', data: coreXml(title || 'Заявление') },
       { name: 'docProps/app.xml', data: APP_XML },
-      { name: 'word/_rels/document.xml.rels', data: DOC_RELS },
-      { name: 'word/document.xml', data: documentXml(paras) },
-      { name: 'word/styles.xml', data: STYLES_XML },
+      { name: 'word/_rels/document.xml.rels', data: rels },
+      { name: 'word/document.xml', data: documentXml(paras, format) },
+      { name: 'word/styles.xml', data: styles },
       { name: 'word/footer1.xml', data: FOOTER_XML }
-    ]);
+    ];
+    if (image) files.push({name:`word/media/signature.${ext}`,data:Uint8Array.from(atob(image.dataUrl.split(',')[1]), c=>c.charCodeAt(0))});
+    return zip(files);
   }
 
   /* ================= листы A4 для печати ================= */
@@ -294,8 +336,9 @@
     .map((c, i) => `<${tag} class="${(align || [])[i] || 'left'}">${esc(c)}</${tag}>`).join('');
 
   /** Таблица целиком — для предпросмотра, где резать по страницам не нужно. */
-  const tableHtml = (t) =>
-    '<table class="dt"><thead><tr>' + cellsHtml(t.head, t.align, 'th') + '</tr></thead><tbody>' +
+  const tableStyle = f => f ? ` style="font-family:'${esc(f.roles.body.font)}';font-size:${f.roles.body.size}pt;line-height:${f.roles.body.lineRule==='auto'?f.roles.body.line/240:f.roles.body.line/20+'pt'}"` : '';
+  const tableHtml = (t, format) =>
+    '<table class="dt"' + tableStyle(format) + '><thead><tr>' + cellsHtml(t.head, t.align, 'th') + '</tr></thead><tbody>' +
     t.rows.map((r) => '<tr>' + cellsHtml(r, t.align, 'td') + '</tr>').join('') +
     (t.total ? '<tr class="tot">' + cellsHtml(t.total, t.align, 'td') + '</tr>' : '') +
     '</tbody></table>' + (t.note ? `<p class="dnote">${esc(t.note)}</p>` : '');
@@ -320,14 +363,14 @@
   }
 
   /** Один кусок в разметку. Строка таблицы меряется вместе с шапкой. */
-  function itemHtml(item, withHead) {
+  function itemHtml(item, withHead, format) {
     if (item.type === 'p') {
       return item.p.note
         ? `<p class="dnote">${esc(item.p.text)}</p>`
-        : paraHtml(item.p, item.i);
+        : format ? globalThis.ZFormat.paragraphHtml(item.p, format, esc(item.p.text)) : paraHtml(item.p, item.i);
     }
     const t = item.table;
-    return '<table class="dt"><thead><tr>' +
+    return '<table class="dt"' + tableStyle(format) + '><thead><tr>' +
       cellsHtml(t.head, t.align, 'th') + '</tr></thead><tbody><tr' +
       (item.total ? ' class="tot"' : '') + '>' + cellsHtml(item.cells, t.align, 'td') +
       '</tr></tbody></table>';
@@ -342,22 +385,25 @@
   function buildSheets(paras, opts) {
     const doc = (opts && opts.document) || globalThis.document;
     const items = flow(paras);
+    const F = globalThis.ZFormat, format = opts && opts.format;
+    const page = format ? format.page : PAGE;
+    const sheet = format ? {w:page.w/20*25.4/72,h:page.h/20*25.4/72,top:page.top/20*25.4/72,right:page.right/20*25.4/72,bottom:page.bottom/20*25.4/72,left:page.left/20*25.4/72} : SHEET;
 
     const box = doc.createElement('div');
     box.className = 'docmeasure';
-    box.style.width = (SHEET.w - SHEET.left - SHEET.right) + 'mm';
+    box.style.width = (sheet.w - sheet.left - sheet.right) + 'mm';
     // Каждый кусок меряется отдельной обёрткой: у строки таблицы своя высота,
     // а шапка добавляется к первой строке на листе, и её высоту надо знать.
-    box.innerHTML = items.map((it) => '<div class="mi">' + itemHtml(it) + '</div>').join('');
+    box.innerHTML = items.map((it) => '<div class="mi">' + itemHtml(it, false, format) + '</div>').join('');
     doc.body.appendChild(box);
 
     const heights = [...box.children].map((n) => n.getBoundingClientRect().height);
     // Высота одной только шапки таблицы — цена переноса на новый лист.
     const headBox = doc.createElement('div');
     headBox.className = 'docmeasure';
-    headBox.style.width = (SHEET.w - SHEET.left - SHEET.right) + 'mm';
+    headBox.style.width = (sheet.w - sheet.left - sheet.right) + 'mm';
     headBox.innerHTML = items.map((it) => '<div class="mi">' +
-      (it.type === 'row' ? '<table class="dt"><thead><tr>' +
+      (it.type === 'row' ? '<table class="dt"' + tableStyle(format) + '><thead><tr>' +
         cellsHtml(it.table.head, it.table.align, 'th') + '</tr></thead></table>' : '') + '</div>').join('');
     doc.body.appendChild(headBox);
     const headHeights = [...headBox.children].map((n) => n.getBoundingClientRect().height);
@@ -365,7 +411,7 @@
     box.remove();
     headBox.remove();
 
-    const limit = CONTENT_H * MM;
+    const limit = (sheet.h - sheet.top - sheet.bottom) * MM;
     const pages = [[]];
     let used = 0;
 
@@ -380,18 +426,19 @@
     }
 
     const total = pages.length;
-    return pages.map((idx, n) =>
-      '<section class="sheet"><div class="sheetbody">' + renderPage(items, idx) + '</div>' +
-      `<div class="sheetnum">${n + 1} из ${total}</div></section>`).join('');
+    const sheetStyle = format ? F.pageCss(format) + `max-width:none;min-height:${sheet.h}mm;` : '';
+    return (format ? `<style>@media print{@page{size:${sheet.w}mm ${sheet.h}mm;margin:0}}</style>` : '') + pages.map((idx, n) =>
+      `<section class="sheet" style="${esc(sheetStyle)}"><div class="sheetbody">` + renderPage(items, idx, format) + '</div>' +
+      ((!format || format.pageNumbers) ? `<div class="sheetnum">${n + 1} из ${total}</div>` : '') + '</section>').join('');
   }
 
   /** Соседние строки одной таблицы собираются обратно в одну таблицу с шапкой. */
-  function renderPage(items, idx) {
+  function renderPage(items, idx, format) {
     const out = [];
     let open = null;
     const close = () => {
       if (!open) return;
-      out.push('<table class="dt"><thead><tr>' + cellsHtml(open.t.head, open.t.align, 'th') +
+      out.push('<table class="dt"' + tableStyle(format) + '><thead><tr>' + cellsHtml(open.t.head, open.t.align, 'th') +
         '</tr></thead><tbody>' + open.rows.join('') + '</tbody></table>');
       open = null;
     };
@@ -404,7 +451,7 @@
           cellsHtml(item.cells, item.table.align, 'td') + '</tr>');
       } else {
         close();
-        out.push(itemHtml(item));
+        out.push(itemHtml(item, false, format));
       }
     }
     close();
