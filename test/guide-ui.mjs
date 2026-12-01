@@ -41,7 +41,7 @@ w.location.hash='#/guide/'+initialCase.id+'/'+initialDeal.id;await settle();
 await click('[data-guide-ground="harm"]');assert.ok(data().cases[0].deals[0].grounds.includes('harm'));
 await click('[data-guide="step"][data-step="1"]');assert.ok($('[data-bind="deal.date"]'));fill('deal.date','2025-01-02');fill('case.caseStartDate','2026-01-02');
 assert.equal($('[data-guide="step"][data-step="2"]'),null);
-await click('[data-guide="step"][data-step="3"]');fill('deal.guide.answers.financial','insolvent');assert.ok($('[data-bind="deal.guide.answers.financialDate"]'));fill('deal.guide.answers.purposeRoute','presumption');assert.ok($('[data-bind="deal.guide.answers.presumption"]'));fill('deal.guide.answers.harm','Синтетическое описание вреда');fill('deal.guide.proofs.harm','Документ 1');assert.equal($('[data-bind="deal.guide.confirmed.harm"]'),null);assert.equal(data().cases[0].deals[0].guide.confirmed.harm,true);fill('deal.guide.answers.harm','Изменённое описание');assert.equal(data().cases[0].deals[0].guide.confirmed.harm,true);
+await click('[data-guide="step"][data-step="3"]');assert.ok($('#harm-purpose'));assert.ok($('#harm-result'));assert.ok($('#harm-awareness'));assert.equal($('[data-bind="deal.guide.answers.financial"]'),null);fill('deal.guide.answers.purposeRoute','presumption');fill('deal.guide.answers.financial','insolvent');assert.equal($('[data-bind="deal.guide.answers.financialDate"]').value,'2025-01-02');assert.ok($('[data-bind="deal.guide.answers.presumption"]'));fill('deal.guide.answers.harm','Синтетическое описание вреда');fill('deal.guide.proofs.harm','Документ 1');assert.equal($('[data-bind="deal.guide.confirmed.harm"]'),null);assert.equal(data().cases[0].deals[0].guide.confirmed.harm,true);fill('deal.guide.answers.harm','Изменённое описание');assert.equal(data().cases[0].deals[0].guide.confirmed.harm,true);
 await click('[data-guide="step"][data-step="4"]');await click('[data-guide="add-creditor"]');$('[data-credit="name"]').value='Тестовый кредитор';$('[data-credit="amount"]').value='10000';await click('#credit-save');assert.equal(data().cases[0].creditors.length,1);assert.equal(data().cases[0].deals[0].guide.creditorIds.length,1);
 await click('[data-guide="step"][data-step="5"]');assert.ok($('.review-warning'));await click('[data-guide="generate"]');assert.equal($('#merge-save'),null);assert.match(w.location.hash,/#\/builder\//);assert.equal(data().cases[0].deals[0].statements.length,2);assert.ok($('[data-act="toggle-free"]'));assert.ok($('[data-act="export-docx"]'));
 const current=data(),c=current.cases[0],d=c.deals[0],st=d.statements.find(s=>s.guide);const rendered=w.ZStore.buildDocument(current,c,d,{statement:st});assert.equal(rendered.filter(x=>x.id==='guide_creditors').length,1);assert.ok(!rendered.some(x=>x.blockId==='okb_overdue'));
@@ -54,7 +54,7 @@ w.HTMLInputElement.prototype.click=function(){if(this.type==='file'&&upload){Obj
 const docx=w.ZDoc.zip([{name:'word/document.xml',data:'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Дело № А00-100/2026</w:t></w:r></w:p></w:body></w:document>'}]);
 upload={name:'synthetic.docx',arrayBuffer:async()=>docx.buffer};
 w.location.hash='#/';await settle();const before=data().cases.length;await click('[data-act="card-import"]');assert.ok($('#imp-here'));assert.equal($('#imp-new'),null);await click('#imp-here');assert.equal(data().cases.length,before);assert.equal(data().cases[0].number,'А00-100/2026');
-w.location.hash='#/guide/'+c.id+'/'+d.id;await settle();await click('[data-guide="step"][data-step="0"]');await click('[data-guide-ground="unequal"]');await click('[data-guide="step"][data-step="2"]');fill('deal.valuation.gratuitous','true');assert.equal(data().cases[0].deals[0].valuation.gratuitous,true);fill('deal.valuation.gratuitous','false');assert.equal(data().cases[0].deals[0].valuation.gratuitous,false);
+w.location.hash='#/guide/'+c.id+'/'+d.id;await settle();await click('[data-guide="step"][data-step="0"]');await click('[data-guide-ground="unequal"]');await click('[data-guide="step"][data-step="2"]');assert.equal($('[data-bind="deal.valuation.gratuitous"]'),null);assert.ok($('[data-bind="deal.guide.proofs.payment"]'));fill('deal.valuation.contractPrice','100000');assert.equal(data().cases[0].deals[0].amount,'100000');
 const valuation=w.ZDoc.zip([{name:'word/document.xml',data:'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Решение об оценке № ТЕСТ-1</w:t></w:r></w:p><w:p><w:r><w:t>Рыночная стоимость: 500 000 руб.</w:t></w:r></w:p><w:p><w:r><w:t>Дата оценки: 01.01.2025</w:t></w:r></w:p></w:body></w:document>'}]);
 upload={name:'synthetic-valuation.docx',arrayBuffer:async()=>valuation.buffer};await click('[data-guide="import-valuation"]');assert.equal($('[data-ev="marketValue"]').value,'500000');assert.equal($('#ev-confirm'),null);await click('#ev-save');assert.equal(data().cases[0].deals[0].valuation.marketValue,'500000');assert.equal(data().cases[0].deals[0].valuation.date,'2025-01-01');assert.ok(data().cases[0].deals[0].guide.evidence.some(e=>e.type==='valuation'&&e.locations.length));
 // The integrated generated DOCX includes the selected table and valid ZIP parts.
@@ -66,6 +66,13 @@ await click('[data-guide="step"][data-step="2"]');assert.equal($('[data-guide="i
 await click('[data-guide="add-extra"][data-id="use"]');fill('deal.guide.answers.continuedUse','yes');assert.equal($('[data-guide="import-nsis"]'),null);
 await click('[data-guide="step"][data-step="1"]');await click('[data-bind="deal.object.kind"][value="vehicle"]');fill('deal.object.vin','ABCDEFGH123456789');
 await click('[data-guide="step"][data-step="2"]');assert.ok($('[data-guide="import-nsis"]'));
+// Live price comparison changes without replacing the input or interrupting typing.
+const price=$('[data-bind="deal.valuation.contractPrice"]');price.focus();price.value='125000';price.dispatchEvent(new w.Event('input',{bubbles:true}));
+assert.equal(w.document.activeElement,price);assert.match($('[data-valuation-summary]').textContent,/4/);
+price.dispatchEvent(new w.Event('change',{bubbles:true}));
+assert.equal(data().cases[0].deals[0].amount,'125000');
+await click('[data-guide="step"][data-step="1"]');assert.equal($('[data-bind="deal.amount"]'),null);
+await click('[data-guide="step"][data-step="2"]');assert.equal($('[data-bind="deal.valuation.contractPrice"]').value,'125000');
 // Simulate PDF.js text extraction; exercise the parser, review and automatic field application.
 let pdfLines=['VIN: ABCDEFGH123456789','Полис ОСАГО: ТЕСТ-123','Страхователь: Тестовый страхователь','Срок страхования 01.01.2025 - 31.12.2025'];
 w.pdfjsLib={getDocument:()=>({promise:Promise.resolve({numPages:1,getPage:async()=>({getTextContent:async()=>({items:pdfLines.map((str,i)=>({str,width:500,height:12,transform:[1,0,0,1,30,700-i*20]}))})})})})};
@@ -75,6 +82,15 @@ assert.match($('[data-bind="deal.guide.answers.useFacts"]').value,/Тестов�
 const snap=data(),sd=snap.cases[0].deals[0];assert.match(w.ZGuide.candidate(snap.cases[0],sd).guide_facts,/Тестовый страхователь/);
 const evidenceCount=sd.guide.evidence.length;
 pdfLines=['Это текстовый PDF без сведений о страховании. Содержит достаточно текста для проверки неизвестного формата.'];await click('[data-guide="import-nsis"]');assert.equal($('#ev-save'),null);assert.equal(data().cases[0].deals[0].guide.evidence.length,evidenceCount);
+await click('[data-guide="step"][data-step="0"]');await click('[data-guide-ground="harm"]');await click('[data-guide="step"][data-step="3"]');
+fill('deal.guide.answers.purposeRoute','presumption');fill('deal.guide.answers.presumption','interested');
+fill('deal.guide.answers.relation','spouse');fill('deal.guide.answers.relationFacts','Тестовая связь супругов');fill('deal.guide.proofs.relationFacts','Свидетельство ТЕСТ');fill('deal.guide.answers.interested','yes');
+fill('deal.guide.answers.awarenessRoute','interested');
+assert.equal($$('[data-bind="deal.guide.answers.relationFacts"]').length,1);assert.equal($('[data-bind="deal.guide.answers.presumptionFacts"]'),null);assert.equal($('[data-bind="deal.guide.answers.awareness"]'),null);assert.ok($('.shared-proof'));
+fill('deal.guide.answers.purposeRoute','direct');assert.equal($('[data-bind="deal.guide.answers.financial"]'),null);assert.equal($$('[data-bind="deal.guide.answers.relationFacts"]').length,1);
+assert.ok($('#harm-awareness [data-bind="deal.guide.answers.relationFacts"]'));
+fill('deal.guide.answers.awarenessRoute','unknown');assert.equal($('[data-bind="deal.guide.answers.awareness"]'),null);
+assert.equal(data().cases[0].deals[0].guide.answers.relationFacts,'Тестовая связь супругов');
 // Home resumes the exact document or guide, and adds transactions to the selected debtor.
 w.location.hash='#/';await settle();
 assert.equal($$('.case-document').length,1);

@@ -123,6 +123,7 @@
       const w = G.ensure(currentDeal());
       w.confirmed[match[1]] = !!String(w.proofs[match[1]] || '').trim();
     }
+    if (route.name === 'guide' && path === 'deal.valuation.contractPrice' && currentDeal()) currentDeal().amount = value;
     if (path === 'deal.valuation.decision' && currentDeal()) {
       const w = G.ensure(currentDeal());
       w.proofs.valuation = value;
@@ -735,7 +736,7 @@
     </div>`;
   }
 
-  function dealMainTab(d) {
+  function dealMainTab(d, options = {}) {
     return `<div class="card">
       <h3>Основные сведения</h3>
       <p class="m">Тип сделки определяет формулировки в заявлении. Остальные поля появятся по ходу.</p>
@@ -745,7 +746,7 @@
         ${field({ label: 'Дата сделки', bind: 'deal.date', type: 'date', required: true })}
         ${field({ label: 'Номер договора', bind: 'deal.number' })}
         ${field({ label: 'Дата договора', bind: 'deal.contractDate', type: 'date', hint: 'Если отличается от даты сделки' })}
-        ${field({ label: 'Сумма сделки', bind: 'deal.amount', money: true, required: true })}
+        ${options.priceInValuation ? '' : field({ label: 'Сумма сделки', bind: 'deal.amount', money: true, required: true })}
         ${field({ label: 'Валюта', bind: 'deal.currency', type: 'select', options: D.CURRENCIES })}
         ${field({ label: 'Предмет сделки', bind: 'deal.subject', type: 'textarea', wide: true, rows: 2, placeholder: 'Если не заполнено — соберётся из сведений об объекте' })}
       </div>
@@ -2242,6 +2243,7 @@
     save();
     if (route.name === 'builder') refreshBuilder();
     else if (route.name === 'deal') refreshDeal();
+    else if (route.name === 'guide') GU.refresh(guideCtx());
   });
 
   document.addEventListener('change', (e) => {
@@ -2297,9 +2299,10 @@
     saveNow();
 
     // Селект может менять состав полей (тип сделки, тип стороны, контрагент).
-    if (el.tagName === 'SELECT' && !inModal) render();
+    if ((el.tagName === 'SELECT' || route.name==='guide' && el.dataset.bind==='deal.valuation.date') && !inModal) render();
     else if (route.name === 'builder') refreshBuilder();
     else if (route.name === 'deal') refreshDeal();
+    else if (route.name === 'guide') GU.refresh(guideCtx());
   });
 
   document.addEventListener('click', (e) => {

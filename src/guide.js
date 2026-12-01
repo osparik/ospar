@@ -14,9 +14,9 @@
     {id:'assets',label:'Стоимость имущества на указанную дату, ₽',type:'money',grounds:['harm','preference'],when:a=>['insufficient','both'].includes(a.financial)},
     {id:'liabilities',label:'Размер обязательств на ту же дату, ₽',type:'money',grounds:['harm','preference'],when:a=>['insufficient','both'].includes(a.financial)},
     {id:'assetList',label:'Какое имущество и какие обязательства учтены?',grounds:['harm','preference'],when:a=>['insufficient','both'].includes(a.financial)},
-    {id:'purposeRoute',label:'Как обосновываем цель причинить вред?',type:'select',options:opts([['','Не отвечено'],['direct','Конкретные обстоятельства и прямые доказательства'],['presumption','Совокупность условий законной презумпции'],['both','Оба направления']]),grounds:['harm']},
+    {id:'purposeRoute',label:'Как обосновываем цель причинить вред?',type:'select',options:opts([['','Не отвечено'],['direct','Конкретные обстоятельства и прямые доказательства'],['presumption','Совокупность условий законной презумпции'],['both','Презумпция и дополнительные обстоятельства']]),grounds:['harm']},
     {id:'purpose',label:'Какие действия и обстоятельства указывают на цель причинить вред?',grounds:['harm'],when:a=>['direct','both'].includes(a.purposeRoute)},
-    {id:'presumption',label:'Какое дополнительное условие презумпции установлено?',type:'select',options:opts([['','Не выбрано'],['gratuitous','Безвозмездность'],['interested','Заинтересованное лицо по статье 19'],['use','Продолжение владения, пользования или распоряжения'],['concealment','Сокрытие имущества / документов или смена адреса без уведомления кредиторов'],['other','Иное условие пункта 2 статьи 61.2 — описать ниже']]),grounds:['harm'],when:a=>['presumption','both'].includes(a.purposeRoute)},
+    {id:'presumption',label:'Какое дополнительное условие презумпции установлено?',type:'select',options:opts([['','Не выбрано'],['gratuitous','Безвозмездность'],['interested','Заинтересованное лицо по статье 19'],['use','Продолжение владения, пользования или распоряжения'],['concealment','Сокрытие имущества / документов или смена адреса без уведомления кредиторов'],['other','Иное условие — требуется отдельное обоснование']]),grounds:['harm'],when:a=>['presumption','both'].includes(a.purposeRoute)},
     {id:'presumptionFacts',label:'Опишите факты и выполнение условий выбранной презумпции',grounds:['harm'],when:a=>['presumption','both'].includes(a.purposeRoute)},
     {id:'relation',label:'Какая связь между сторонами установлена?',type:'select',options:opts([['','Не отвечено'],['spouse','Супруги'],['family','Родственники'],['address','Совпадает адрес'],['corporate','Корпоративная связь'],['other','Иная связь'],['none','Связь не установлена'],['unknown','Неизвестно']])},
     {id:'relationFacts',label:'Кто с кем связан и чем подтверждается связь?',when:a=>a.relation&&!['none','unknown'].includes(a.relation)},
@@ -52,9 +52,20 @@
     const awareness=(d.grounds||[]).some(g=>['harm','preference'].includes(g));
     return group==='relation' && ((harm&&['presumption','both'].includes(a.purposeRoute)&&a.presumption==='interested')||(awareness&&a.awarenessRoute==='interested')) || group==='use'&&harm&&['presumption','both'].includes(a.purposeRoute)&&a.presumption==='use';
   }
+  const financialIds=['financial','financialDate','financialTiming','assets','liabilities','assetList'];
+  const purposeUsesPresumption=d=>['presumption','both'].includes(ensure(d).answers.purposeRoute);
+  const financialNeeded=d=>(d.grounds||[]).includes('preference') || (d.grounds||[]).includes('harm')&&purposeUsesPresumption(d);
+  function actionDate(d){const w=ensure(d);return w.dateBasis==='performance'?d.performance.date:w.dateBasis==='contract'?d.contractDate:d.date;}
+  function answers(d){const a={...ensure(d).answers};if(financialNeeded(d)&&['insolvent','insufficient','both'].includes(a.financial)&&!a.financialDate)a.financialDate=actionDate(d);return a;}
   function visible(d) {
-    const w=ensure(d);
-    return questions.filter(q=>(!q.grounds||q.grounds.some(g=>(d.grounds||[]).includes(g)))&&(!optionalGroup(q.id)||extraEnabled(d,optionalGroup(q.id)))&&(!q.when||q.when(w.answers)));
+    const w=ensure(d),a=answers(d),gs=d.grounds||[];
+    return questions.filter(q=>(!q.grounds||q.grounds.some(g=>gs.includes(g)))
+      &&(!financialIds.includes(q.id)||financialNeeded(d))
+      &&(q.id!=='financialTiming'||['insolvent','insufficient','both'].includes(a.financial))
+      &&(q.id!=='presumptionFacts'||!!a.presumption&&!['interested','use'].includes(a.presumption))
+      &&(q.id!=='awareness'||gs.includes('preference')||['direct','circumstances'].includes(a.awarenessRoute))
+      &&(q.id!=='payment'||!gs.includes('unequal')&&a.harmKind==='outflow')
+      &&(!optionalGroup(q.id)||extraEnabled(d,optionalGroup(q.id)))&&(!q.when||q.when(a)));
   }
   function routeSteps(d) {
     const gs=d.grounds||[];
@@ -75,33 +86,53 @@
   function proofKey(w,id){return w.proofs[id]?id:(proofGroups[id]||id);}
   function proofText(w,id){return String(w.proofs[proofKey(w,id)]||'').trim();}
   function supported(w,id){return !!w.confirmed[proofKey(w,id)]&&!!proofText(w,id);}
-  function presumption(d){const w=ensure(d),a=w.answers;const financial=['insolvent','insufficient','both'].includes(a.financial)&&validDate(a.financialDate)&&['before','result'].includes(a.financialTiming)&&supported(w,'financial');
-    const actionDate=period({caseStartDate:a.financialDate},d,'harm').date;
-    const chronology=validDate(actionDate)&&(a.financialTiming!=='before'||a.financialDate<=actionDate);
-    const extra=!!a.presumption&&!!a.presumptionFacts&&supported(w,'presumptionFacts')&&(a.presumption!=='interested'||a.interested==='yes'&&supported(w,'relationFacts'))&&(a.presumption!=='gratuitous'||d.valuation.gratuitous===true)&&(a.presumption!=='use'||a.continuedUse==='yes'&&supported(w,'useFacts'));
-    const sufficientNumbers=!['insufficient','both'].includes(a.financial)||(num(a.assets)!=null&&num(a.liabilities)!=null&&num(a.assets)<num(a.liabilities)&&!!a.assetList);
-    return financial&&chronology&&extra&&sufficientNumbers;
+  function interestedSupported(d){const w=ensure(d),a=w.answers;return !!(a.relation&&!['none','unknown'].includes(a.relation)&&a.relationFacts?.trim()&&a.interested==='yes'&&supported(w,'relationFacts'));}
+  function awarenessSupported(d){const w=ensure(d),a=w.answers;return a.awarenessRoute==='interested'?interestedSupported(d):['direct','circumstances'].includes(a.awarenessRoute)&&!!a.awareness?.trim()&&supported(w,'awareness');}
+  function presumption(d){const w=ensure(d),a=answers(d),date=actionDate(d);
+    const financial=['insolvent','insufficient','both'].includes(a.financial)&&validDate(a.financialDate)&&['before','result'].includes(a.financialTiming)&&supported(w,'financial');
+    const chronology=validDate(date)&&(a.financialTiming==='before'?a.financialDate<=date:a.financialDate>=date);
+    let extra=false;
+    if(a.presumption==='interested')extra=interestedSupported(d);
+    if(a.presumption==='use')extra=a.continuedUse==='yes'&&!!a.useFacts?.trim()&&supported(w,'useFacts');
+    if(['gratuitous','concealment'].includes(a.presumption))extra=!!a.presumptionFacts?.trim()&&supported(w,'presumptionFacts')&&(a.presumption!=='gratuitous'||d.valuation.gratuitous===true||d.type==='donation');
+    // Free-form "other" is never treated as an automatically verified statutory condition.
+    const numbers=!['insufficient','both'].includes(a.financial)||(num(a.assets)!=null&&num(a.liabilities)!=null&&num(a.assets)>=0&&num(a.assets)<num(a.liabilities)&&!!a.assetList?.trim()&&supported(w,'assetList'));
+    return !!(financial&&chronology&&extra&&numbers);
   }
-  function issues(c,d){const w=ensure(d),a=w.answers,out=[]; const add=(text,step=3)=>out.push({text,step});
+  function issues(c,d){const w=ensure(d),a=answers(d),out=[]; const add=(text,step=3)=>{const target=step===3&&(d.grounds||[]).includes('harm')?(/Осведомлённость|осведомлённости/.test(text)?'harm-awareness':/Опишите вред/.test(text)?'harm-result':/цел[ьи]|презумпц|Недостаточность имущества/.test(text)?'harm-purpose':''):'';out.push({text,step,target});};
     if(!(d.grounds||[]).some(g=>grounds.includes(g)))add('Выберите правовое основание.',0);
     if(!c.number||!c.court||!S().partyName(S().debtorOf(c)))add('Заполните должника, суд и номер дела.',-1);
     if(!d.counterpartyId||!S().partyName(S().counterpartyOf(c,d)))add('Укажите контрагента.',1);
     if(!d.date||!S().objectDescription(d))add('Заполните дату сделки и описание объекта.',1);
     for(const g of (d.grounds||[]).filter(g=>grounds.includes(g))){const p=period(c,d,g);if(['outside','unknown','six','separate'].includes(p.status))add(p.text,1);}
     if(d.currency!=='RUB')add('Расчёты помощника выполняются в рублях. Проверьте валюту и рублёвый эквивалент в конструкторе.',1);
-    if((d.grounds||[]).includes('unequal')){const v=S().valueGap(d);if(!v||v.price==null)add('Для сравнения нужны рыночная стоимость и известная цена.',2);else if(v.gap<=0)add('Цена не ниже рыночной стоимости: указанными цифрами неравноценность не подтверждается.',2);if(!supported(w,'valuation'))add('Укажите реквизиты решения об оценке или загрузите документ.',2);}
+    if((d.grounds||[]).includes('unequal')){
+      const v=S().valueGap(d);
+      if(d.valuation.gratuitous||d.type==='donation')add('Безвозмездная сделка: п. 1 ст. 61.2 не применяется к дарению и сделкам, не предусматривающим встречного исполнения. Проверьте основание; п. 2 требует отдельного обоснования.',0);
+      else if(!v||v.price==null)add('Для сравнения нужны рыночная стоимость и известная цена.',2);
+      else if(v.price<0||v.market<=0)add('Проверьте суммы: цена не может быть отрицательной, рыночная стоимость должна быть положительной.',2);
+      else if(v.gap<=0)add('Цена не ниже рыночной стоимости. Эти цифры сами по себе не подтверждают неравноценность; иные условия нужно обосновать отдельно.',2);
+      if(!supported(w,'valuation'))add('Укажите источник рыночной стоимости или загрузите оценку.',2);
+      if(!validDate(d.valuation.date))add('Укажите, на какую дату определена рыночная стоимость.',2);
+      else if(validDate(d.date)&&d.valuation.date!==d.date&&!d.valuation.note?.trim())add('Дата оценки отличается от даты сделки. Поясните, почему оценка применима к условиям на дату сделки.',2);
+      if(!a.unequalFacts?.trim())add('Поясните сопоставимость имущества и условий и существенность разницы.',2);
+    }
+    if((d.grounds||[]).some(g=>['unequal','harm'].includes(g))&&((d.grounds||[]).includes('unequal')||a.harmKind==='outflow')&&num(a.payment)!=null){
+      if(num(a.payment)<0)add('Фактически полученная сумма не может быть отрицательной.',(d.grounds||[]).includes('unequal')?2:3);
+      if(!supported(w,'payment'))add('Укажите источник сведений о фактической оплате. Без источника сумма не включается в заявление.',(d.grounds||[]).includes('unequal')?2:3);
+    }
     if((d.grounds||[]).includes('harm')){
       if(!a.harm||!supported(w,'harm'))add('Опишите вред от сделки и подтвердите его доказательствами.');
       if(!a.purposeRoute)add('Выберите способ обоснования цели причинения вреда.');
       if(['direct','both'].includes(a.purposeRoute)&&(!a.purpose||!supported(w,'purpose')))add('Не подтверждены конкретные обстоятельства цели причинения вреда.');
       if(['presumption','both'].includes(a.purposeRoute)&&!presumption(d))add('Для выбранной презумпции цели не заполнена подтверждённая совокупность условий.');
-      if(!a.awareness||!supported(w,'awareness'))add('Не подтверждено знание контрагента о цели причинения вреда.');
+      if(!awarenessSupported(d))add(a.awarenessRoute==='interested'?'Осведомлённость: укажите связь сторон, её источник и соответствие статье 19. Повторно описывать знание не нужно.':'Осведомлённость: выберите путь и укажите, что контрагент знал или должен был знать на дату сделки, и источник.');
     }
-    if((d.grounds||[]).some(g=>['harm','preference'].includes(g))&&['insufficient','both'].includes(a.financial)&&(num(a.assets)==null||num(a.liabilities)==null||num(a.assets)>=num(a.liabilities)))add('Недостаточность имущества: проверьте стоимость активов и обязательств на одну дату.');
-    if((d.grounds||[]).some(g=>['harm','preference'].includes(g))&&a.awarenessRoute==='interested'&&(a.interested!=='yes'||!supported(w,'relationFacts')))add('Для презумпции осведомлённости подтвердите заинтересованность по статье 19.');
+    if(financialNeeded(d)&&['insufficient','both'].includes(a.financial)&&(num(a.assets)==null||num(a.liabilities)==null||num(a.assets)>=num(a.liabilities)))add('Недостаточность имущества: проверьте стоимость активов и обязательств на одну дату.');
+    if((d.grounds||[]).includes('preference')&&!(d.grounds||[]).includes('harm')&&a.awarenessRoute==='interested'&&!interestedSupported(d))add('Для презумпции осведомлённости подтвердите заинтересованность по статье 19.');
     if((d.grounds||[]).includes('preference')){if(!a.obligation||!a.preference||!supported(w,'preference'))add('Опишите обязательство, предпочтение и подтверждающие документы.'); if(period(c,d,'preference').status==='six'&&!['security','order'].includes(a.preferenceKind)&&!supported(w,'awareness'))add('Для периода от одного до шести месяцев нужны сведения об осведомлённости или иные условия пункта 3 статьи 61.3.');}
     if((d.grounds||[]).includes('sham')&&(a.intent!=='no'||!a.sham||!supported(w,'sham')))add('Мнимость: опишите и подтвердите отсутствие намерения сторон создать правовые последствия.');
-    for(const q of visible(d)){if(a[q.id]&&a[q.id]!=='unknown'&&a[q.id]!=='none'&&!['date','money','select'].includes(q.type)&&!supported(w,q.id))add(`Не подтверждено: ${q.label}`);}
+    for(const q of visible(d)){if(!['harm','purpose','awareness','presumptionFacts'].includes(q.id)&&a[q.id]&&a[q.id]!=='unknown'&&a[q.id]!=='none'&&!['date','money','select'].includes(q.type)&&!supported(w,q.id))add(`Не подтверждено: ${q.label}`);}
     if(!w.creditorIds.length&&(d.grounds||[]).some(g=>['harm','preference'].includes(g)))add('Выберите обязательства кредиторов для заявления.',4);
     for(const r of ((d.grounds||[]).some(g=>['harm','preference'].includes(g))?creditRows(c,d):[])){if(r.source==='manual'&&(!r.asOf||num(r.amount)==null))add('У выбранного обязательства не указаны сумма или дата сведений.',4);if(r.source==='okb'&&!r.snapshot)add('По выбранному обязательству ОКБ нет снимка на дату действия.',4); if(r.source==='okb'&&r.snapshot&&r.snapshot!==period(c,d,'harm').date)add('ОКБ содержит сведения на другую дату: проверьте актуальность выбранных сумм.',4);if(r.rtk==='yes'&&(!r.rtkDate||!r.rtkAct))add('Для отметки РТК укажите дату и реквизиты судебного акта.',4);}
     const knownIds=new Set(creditPool(c,d).map(r=>r.id));
@@ -120,7 +151,35 @@
     if(w.creditorFormat==='table')return [{kind:'table',id:'guide_creditors',head:['Кредитор','Обязательство','Сумма','Просрочка с','Просрочено','Дата сведений','РТК','Источник'],align:['left','left','right','left','right','left','left','left'],rows:cells}];
     return cells.map(row=>({kind:'p',text:row.join('; ')+'.',align:'justify',blockId:'guide_creditors'}));
   }
-  function candidate(c,d){const w=ensure(d),a=w.answers; const patches={}; const add=(id,text)=>{patches[id]=text;};
+  function harmFacts(d){const w=ensure(d),a=answers(d),groups=[];
+    const fact=(id,label)=>a[id]&&supported(w,id)?`${label}: ${a[id]}. Источник: ${proofText(w,id)}.`:'';
+    const purpose=[];
+    if(['direct','both'].includes(a.purposeRoute))purpose.push(fact('purpose','Обстоятельства цели'));
+    if(purposeUsesPresumption(d)){
+      if(['insolvent','insufficient','both'].includes(a.financial)&&supported(w,'financial')){
+        const name=questions.find(q=>q.id==='financial').options.find(o=>o.id===a.financial).name;
+        purpose.push(`Финансовое состояние: ${name.toLowerCase()}. Дата сведений: ${validDate(a.financialDate)?D().dateShort(a.financialDate):'не указана'}. Источник: ${proofText(w,'financial')}.`);
+        if(['before','result'].includes(a.financialTiming))purpose.push(a.financialTiming==='before'?'По сведениям заявителя, признаки имелись на дату сделки.':'По сведениям заявителя, признаки возникли в результате сделки.');
+      }
+      if(['insufficient','both'].includes(a.financial)&&supported(w,'assetList')){
+        purpose.push(fact('assetList','Состав имущества и обязательств'));
+        if(num(a.assets)!=null&&num(a.liabilities)!=null)purpose.push(`Стоимость имущества: ${D().money(a.assets)} руб.; обязательства на ту же дату: ${D().money(a.liabilities)} руб.`);
+      }
+      if(!['interested','use'].includes(a.presumption))purpose.push(fact('presumptionFacts','Дополнительное обстоятельство'));
+      if(presumption(d))purpose.push('Заявитель ссылается на опровержимую презумпцию цели по пункту 2 статьи 61.2: указаны финансовый признак и дополнительное условие.');
+    }
+    if(purpose.some(Boolean))groups.push('Цель причинения вреда.\n'+purpose.filter(Boolean).join('\n'));
+    const harm=fact('harm','Вред и причинная связь');if(harm)groups.push('Вред имущественным правам кредиторов.\n'+harm);
+    const knowledge=[];
+    if(a.awarenessRoute==='interested'&&interestedSupported(d))knowledge.push('Заявитель ссылается на опровержимую презумпцию осведомлённости заинтересованного лица. Связь сторон и её источник приведены ниже.');
+    else if(['direct','circumstances'].includes(a.awarenessRoute)){
+      knowledge.push(fact('awareness','Сведения об осведомлённости на дату сделки'));
+      if(a.awarenessRoute==='circumstances'&&awarenessSupported(d))knowledge.push('Указанные сведения приводятся в обоснование опровержимой презумпции знания о цели должника по пункту 2 статьи 61.2.');
+    }
+    if(knowledge.some(Boolean))groups.push('Осведомлённость другой стороны.\n'+knowledge.filter(Boolean).join('\n'));
+    return groups.join('\n\n');
+  }
+  function candidate(c,d){const w=ensure(d),a=answers(d); const patches={}; const add=(id,text)=>{patches[id]=text;};
     add('title','ЗАЯВЛЕНИЕ\nо признании сделки недействительной и применении последствий её недействительности');
     add('debtor_info','Должник: {{DEBTOR_NAME}}. {{DEBTOR_REQUISITES}}. Адрес: {{DEBTOR_ADDRESS}}.');
     const chosen=(d.grounds||[]).filter(g=>grounds.includes(g));
@@ -128,16 +187,28 @@
     const names={unequal:'Неравноценное встречное исполнение (п. 1 ст. 61.2)',harm:'Причинение вреда кредиторам (п. 2 ст. 61.2)',preference:'Предпочтение кредитору (ст. 61.3)',sham:'Мнимость (п. 1 ст. 170 ГК РФ)'};
     const legal={unequal:'Пункт 1 статьи 61.2 предусматривает оспаривание при существенном ухудшении цены или иных условий для должника по сравнению с аналогичными сделками в сопоставимых обстоятельствах.',harm:'Для применения пункта 2 статьи 61.2 подлежат установлению цель причинения вреда, вред имущественным правам кредиторов от сделки и знание другой стороны об этой цели. Обстоятельства и доказательства, на которые ссылается заявитель, приведены ниже.',preference:'Статья 61.3 предусматривает оспаривание сделок, предоставляющих или способных предоставить кредитору предпочтение. Для периода от одного до шести месяцев дополнительно проверяются условия пункта 3 этой статьи.',sham:'По пункту 1 статьи 170 ГК РФ сделка, совершённая лишь для вида без намерения создать соответствующие ей правовые последствия, ничтожна. Формальное исполнение не исключает мнимости (п. 86 постановления Пленума ВС РФ от 23.06.2015 № 25).'};
     for(const g of grounds)add(g,chosen.includes(g)?`Заявленное основание: ${names[g]}. ${legal[g]}`:'');
-    for(const id of ['affiliation','awareness','okb_insolvency','okb_overdue'])add(id,'');
-    if(chosen.includes('unequal')&&supported(w,'valuation')){const v=S().valueGap(d);add('unequal',patches.unequal+(v?`\nРыночная стоимость: ${D().money(v.market)} руб.; цена договора: ${v.price==null?'не установлена':D().money(v.price)+' руб.'}.`+(v.ratio!=null?` Отношение рыночной стоимости к цене: ${S().ratioText(v.ratio)}.`:''):'')+`\nИсточник оценки: ${proofText(w,'valuation')}.`);}
+    for(const id of ['affiliation','awareness','okb_insolvency','okb_overdue','unequal_free'])add(id,'');
+    if(chosen.includes('unequal')&&supported(w,'valuation')){
+      const v=S().valueGap(d);
+      add('unequal',patches.unequal+(v?`\nРыночная стоимость: ${D().money(v.market)} руб.; цена договора: ${v.price==null?'не установлена':D().money(v.price)+' руб.'}.`+(v.ratio!=null?` Отношение рыночной стоимости к цене: ${S().ratioText(v.ratio)}.`:''):'')+
+        (validDate(d.valuation.date)?`\nСтоимость определена на ${D().dateShort(d.valuation.date)}.`:'')+`\nИсточник оценки: ${proofText(w,'valuation')}.`+
+        (a.unequalFacts?.trim()?`\nСопоставимость и существенность различий: ${a.unequalFacts}.`:'')+
+        (d.valuation.note?.trim()?`\nПрименимость оценки: ${d.valuation.note}.`:''));
+    }
     const labels={payment:'Фактически получено, руб.',financial:'Финансовое состояние должника',financialDate:'Дата установления признаков',financialTiming:'Возникновение признаков относительно сделки',assets:'Стоимость имущества, руб.',liabilities:'Размер обязательств, руб.',assetList:'Имущество и обязательства',purposeRoute:'Способ обоснования цели',purpose:'Обстоятельства, подтверждающие цель причинения вреда',presumption:'Дополнительное условие презумпции',presumptionFacts:'Факты, обосновывающие применение презумпции',relation:'Связь сторон',relationFacts:'Обстоятельства связи сторон',interested:'Соответствие критериям статьи 19 проверено',continuedUse:'Продолжение пользования имуществом',useFacts:'Обстоятельства пользования',pledge:'Наличие залога',pledgeFacts:'Сведения о залоге',awarenessRoute:'Способ обоснования осведомлённости',awareness:'Сведения об осведомлённости контрагента',harmKind:'Характер вреда',harm:'Вред и его связь со сделкой',obligation:'Исполненное или обеспеченное обязательство',preferenceKind:'Характер предпочтения',preference:'Обстоятельства предпочтения',intent:'Намерение создать правовые последствия',transfer:'Фактическая передача',settlement:'Фактические расчёты',sham:'Обстоятельства мнимости'};
     const lines=[];
-    if(chosen.includes('unequal')&&num(a.payment)!=null)lines.push('По сведениям заявителя, фактически получено по сделке '+D().money(a.payment)+' руб.');
-    for(const q of visible(d)){const val=a[q.id];if(!val||['unknown','none'].includes(val)||!supported(w,q.id))continue;const value=q.options?(q.options.find(o=>o.id===val)||{}).name:val;lines.push(`${labels[q.id]||q.label}: ${value}. Подтверждение: ${proofText(w,q.id)}.`);}
-    if(chosen.includes('harm')&&['presumption','both'].includes(a.purposeRoute)&&presumption(d))lines.push('Заявитель ссылается на презумпцию цели причинения вреда по пункту 2 статьи 61.2: подтверждены указанные выше признаки финансового состояния и дополнительное условие. Презумпция является опровержимой.');
+    if((chosen.includes('unequal')||chosen.includes('harm')&&a.harmKind==='outflow')&&num(a.payment)!=null&&num(a.payment)>=0&&supported(w,'payment'))lines.push('По сведениям заявителя, фактически получено по сделке '+D().money(a.payment)+' руб. Источник: '+proofText(w,'payment')+'.');
+    if(chosen.includes('harm')){const text=harmFacts(d);if(text)lines.push(text);}
+    for(const q of visible(d)){
+      const coveredByHarm=chosen.includes('harm')&&q.grounds?.includes('harm')&&!(financialIds.includes(q.id)&&!purposeUsesPresumption(d)&&chosen.includes('preference'));
+      if(q.id==='payment'||coveredByHarm)continue;
+      const val=a[q.id];if(!val||['unknown','none'].includes(val)||!supported(w,q.id))continue;
+      const value=q.options?(q.options.find(o=>o.id===val)||{}).name:val;
+      lines.push(`${labels[q.id]||q.label}: ${value}. Подтверждение: ${proofText(w,q.id)}.`);
+    }
     for(const e of w.evidence.filter(e=>e.confirmed&&e.include&&!Object.values(w.proofs).some(p=>String(p).includes(e.name))&&(e.type!=='nsis'||canNsis(d))&&(e.type!=='valuation'||chosen.includes('unequal'))))lines.push(`Доказательство: ${e.name}. ${e.summary||''}${e.page?' Страница '+e.page+'.':''}`);
     add('guide_facts',lines.join('\n'));
-    add('performance', 'Сведения об исполнении сделки: {{PERFORMANCE_METHOD}}. Дата исполнения: {{PERFORMANCE_DATE}}.');
+    add('performance', [d.performance.method?'Сведения об исполнении сделки: {{PERFORMANCE_METHOD}}.':'',d.performance.date?'Дата исполнения: {{PERFORMANCE_DATE}}.':''].filter(Boolean).join(' '));
     const laws=chosen.map(g=>D().GROUNDS.find(x=>x.id===g).law).join('; ');
     const claims=D().BLOCKS.find(b=>b.id==='claims').template;
     add('claims',claims.replace(/^На основании изложенного[\s\S]*?ПРОШУ:/,`На основании изложенного, ${laws||'указанных оснований'}, статей 166, 167 ГК РФ, статей 61.6, 61.8, 61.9 Закона о банкротстве и статей 125, 126, 223 АПК РФ,\n\nПРОШУ:`));
@@ -166,5 +237,5 @@
     }
     return {type,candidates,hasText:pages.some(p=>String(p.text||'').trim().length>40)};
   }
-  globalThis.ZGuide={routeSteps,optionalGroup,extraEnabled,canNsis,fresh,ensure,questions,visible,grounds,yes,fields,num,period,minusMonths,validDate,presumption,issues,creditPool,creditRows,creditOutput,candidate,changes,apply,parseEvidence,clone};
+  globalThis.ZGuide={answers,financialNeeded,financialIds,purposeUsesPresumption,interestedSupported,awarenessSupported,routeSteps,optionalGroup,extraEnabled,canNsis,fresh,ensure,questions,visible,grounds,yes,fields,num,period,minusMonths,validDate,presumption,issues,creditPool,creditRows,creditOutput,candidate,changes,apply,parseEvidence,clone};
 })();
