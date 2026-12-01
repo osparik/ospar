@@ -2117,8 +2117,7 @@
   }
 
   function render() {
-    document.body.classList.toggle('winter',db.winterTheme!==false);
-    const themeButton = document.querySelector('[data-act="winter-theme"]'); if(themeButton) themeButton.setAttribute('aria-pressed',String(db.winterTheme!==false));
+    document.body.classList.add('winter');
     const app = $('#app');
     app.innerHTML = route.name === 'guide' ? (currentCase() && currentDeal() ? GU.screen(guideCtx()) : notFound()) : route.name === 'case' ? screenCase()
       : route.name === 'deal' ? screenDeal()
@@ -2310,7 +2309,6 @@
 
     switch (act) {
       case 'card-import': { const target=db.cases.find(x=>x.id===id); if(target) importPrintForm(target); break; }
-      case 'winter-theme': db.winterTheme = db.winterTheme === false; document.body.classList.toggle('winter',db.winterTheme!==false); saveNow(); render(); break;
       case 'modal-close': closeModal(); break;
       case 'new-case': newCase(); break;
       case 'import-form': importPrintForm(); break;

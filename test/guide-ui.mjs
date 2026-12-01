@@ -22,8 +22,7 @@ await click('[data-guide="step"][data-step="4"]');await click('[data-guide="add-
 await click('[data-guide="step"][data-step="5"]');assert.ok($('.review-warning'));await click('[data-guide="generate"]');assert.equal($('#merge-save'),null);assert.match(w.location.hash,/#\/builder\//);assert.equal(data().cases[0].deals[0].statements.length,2);assert.ok($('[data-act="toggle-free"]'));assert.ok($('[data-act="export-docx"]'));
 const current=data(),c=current.cases[0],d=c.deals[0],st=d.statements.find(s=>s.guide);const rendered=w.ZStore.buildDocument(current,c,d,{statement:st});assert.equal(rendered.filter(x=>x.id==='guide_creditors').length,1);assert.ok(!rendered.some(x=>x.blockId==='okb_overdue'));
 await click('[data-go^="#/guide/"]');assert.ok($('#app').textContent.includes('Проверка позиции'));await click('[data-guide="update"]');await click('#merge-save');assert.equal(data().cases[0].deals[0].statements.length,2);assert.equal(data().cases[0].deals[0].statements.find(s=>s.guide).versions.length,1);
-await click('[data-act="winter-theme"]');assert.equal(w.document.body.classList.contains('winter'),false);
-await click('[data-act="winter-theme"]');assert.equal(w.document.body.classList.contains('winter'),true);
+assert.equal($('[data-act="winter-theme"]'),null);assert.equal(w.document.body.classList.contains('winter'),true);
 // Test the real file chooser integration with synthetic in-memory DOCX.
 let upload=null;
 const originalClick=w.HTMLInputElement.prototype.click;
