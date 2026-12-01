@@ -443,19 +443,47 @@ tr.click{cursor:pointer}
   .rowact{justify-content:flex-start;margin-top:6px}
   .sheets{padding:8px;max-height:none}
 }
+.registry-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:20px 0}.registry-summary>div{padding:20px;background:var(--surface);border:1px solid var(--line);border-radius:12px;display:grid;gap:6px}.registry-summary span{font-size:14px;color:var(--ink-2)}.registry-summary b{font:32px Georgia,serif;color:var(--acc)}.registry-sort{display:flex;align-items:center;gap:10px;font-size:14px;margin:14px 0}.registry-sort select{border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--surface);color:var(--ink)}
+/* Winter office: application chrome only; exported pages retain source formatting. */
+body{font-size:16px}
+body.winter{--bg:#f6f5f0;--surface:#fffefa;--surface-2:#eeeee7;--ink:#1e302b;--ink-2:#4e6059;--ink-3:#67736d;--line:#dedfd5;--line-2:#bfc9bd;--acc:#173f35;--acc-2:#265648;--acc-wash:#e7eee8;--acc-line:#b6cbbc;--beige:#b39b62;--hero:linear-gradient(120deg,#173f35,#284e40);--r:12px;--r-sm:8px}
+.sidebar{position:fixed;left:0;top:0;bottom:0;width:215px;padding:30px 20px;background:var(--acc);color:#fffefa;z-index:4;display:flex;flex-direction:column;gap:20px}
+.brand{font-family:Georgia,serif;font-size:24px;letter-spacing:.14em;text-decoration:none;color:inherit;white-space:nowrap}
+.brand-mark{display:inline-grid;place-items:center;border:1px solid #b39b62;width:34px;height:34px;border-radius:50%;color:#dcc58d;margin-right:6px;font-size:20px}
+.sidebar nav{display:grid;gap:12px;margin-top:20px}.sidebar nav a,.sidebar nav button{display:block;padding:12px;border:0;border-radius:8px;background:#ffffff12;color:inherit;text-decoration:none;text-align:left;cursor:pointer;font:inherit}
+.sidebar-foot{margin-top:auto;font-size:13px;color:#d0dcd4;line-height:1.6}
+body:has(.sidebar){padding-left:215px}.top .in{min-height:72px;gap:14px}.top{position:relative;z-index:3}
+.winter .hero{background:var(--surface);color:var(--ink);border:1px solid var(--line);box-shadow:var(--shadow)}
+.winter .hero h1{color:var(--acc);font-family:Georgia,serif;font-weight:500}.winter .hero .m,.winter .hero dt{color:var(--ink-2)}.winter .hero dd{color:var(--ink)}
+.winter .hero .btn{background:var(--surface);border-color:var(--line-2);color:var(--acc)}.winter .hero .btn.pri{background:var(--acc);color:#fff}
+.winter .hero::before{display:none}.winter .hero::after{content:'✧';position:absolute;right:18px;bottom:8px;color:#b39b62;font-size:34px;pointer-events:none}
+.hero{position:relative}.btn{min-height:40px;border-radius:8px;font-size:14px}.btn-sm{min-height:36px}.m,.hint,.lb,.linkbtn{font-size:14px}.hint{line-height:1.6}
+.case-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:22px}.case-tile{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:24px;box-shadow:var(--shadow);min-width:0}.case-tile h2{font-size:22px;margin-top:14px;overflow-wrap:anywhere}.case-tile p{margin:8px 0}.eyebrow{font-size:12px;letter-spacing:.12em;color:var(--ink-2);font-weight:600}.tile-bottom{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:24px;font-size:14px}.tile-actions{display:flex;gap:20px;border-top:1px solid var(--line);padding-top:16px;margin-top:18px;flex-wrap:wrap}
+.guide-head{padding:32px 0 22px}.guide-head h1{font-family:Georgia,serif;color:var(--acc);font-size:34px;margin-top:10px}.guide-head p{color:var(--ink-2)}.mode-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0}
+.guide-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0 24px}.guide-steps button{display:flex;align-items:center;gap:10px;text-align:left;border:1px solid var(--line);border-radius:9px;padding:12px;background:var(--surface);color:var(--ink-2);cursor:pointer;font-size:14px;min-height:54px}.guide-steps button span{display:grid;place-items:center;border:1px solid var(--line-2);border-radius:50%;width:26px;height:26px;flex:0 0 26px}.guide-steps .active{background:var(--acc);color:white;border-color:var(--acc)}
+.guide-body .card h2{font-size:24px}.ground-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.ground-option{display:flex;align-items:flex-start;gap:12px;border:1px solid var(--line);border-radius:10px;padding:18px;cursor:pointer}.ground-option:has(input:checked){background:var(--acc-wash);border-color:var(--acc)}.ground-option input{margin-top:6px}.ground-option strong{font-size:15px}.ground-option span{font-size:14px;line-height:1.6}
+.question{padding:22px 0;border-bottom:1px solid var(--line)}.question:last-child{border:0}.question>.f>.lb{font-size:16px;font-weight:600;color:var(--ink)}.proof{margin-top:10px;border-left:3px solid var(--line);padding:8px 14px;background:var(--bg)}.proof summary{cursor:pointer;font-size:14px;color:var(--acc)}.proof[open] summary{margin-bottom:12px}.proof .chk{margin-top:12px}.guide-body .f input,.guide-body .f select,.guide-body .f textarea{max-width:100%}
+.evidence-item{padding:18px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.evidence-item p{margin:8px 0}.review-warning{display:flex;justify-content:space-between;gap:16px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line);font-size:15px}.review-warning .btn{flex-shrink:0}.proposed-text{white-space:pre-wrap;font-size:15px}.guide-footer{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:20px 0 35px}.guide-footer .btn:last-child{background:var(--acc);color:white}.merge-row{border-bottom:1px solid var(--line);padding:12px 0}.merge-row summary{cursor:pointer}.merge-row pre{white-space:pre-wrap;font-family:inherit;font-size:14px;overflow-wrap:anywhere}.modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}.modal .box>.f{margin:12px 0}.build-version{font-size:12px;color:var(--ink-3);text-align:center;margin:24px 0}
+@media(min-width:1500px){.case-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:1050px){.sidebar{width:170px;padding:24px 14px}.brand{font-size:18px}.brand-mark{width:28px;height:28px}.sidebar nav a,.sidebar nav button{font-size:14px}body:has(.sidebar){padding-left:170px}.case-grid{grid-template-columns:1fr}}
+@media(max-width:760px){body:has(.sidebar){padding-left:0}.sidebar{position:relative;width:auto;bottom:auto;padding:16px 20px;flex-direction:row;align-items:center;justify-content:space-between}.sidebar nav{display:flex;margin:0;gap:6px}.sidebar nav a{padding:6px}.sidebar nav button,.sidebar-foot{display:none}.top .in{min-height:60px}.top .path{width:100%}.top .act{margin-left:0}.guide-head h1{font-size:28px}.guide-steps{grid-template-columns:1fr 1fr}.guide-steps button{padding:9px;font-size:13px}.ground-grid{grid-template-columns:1fr}.case-tile{padding:20px}.guide-footer .m{display:none}.review-warning{align-items:flex-start}.review-warning .btn{max-width:100px}.tile-bottom{flex-wrap:wrap}.card{padding:20px}.btn{min-height:44px}.guide-body .form{grid-template-columns:1fr}.guide-body .form .wide{grid-column:auto}}
+@media print{.sidebar,.top,.guide-footer,.build-version{display:none!important}body:has(.sidebar){padding-left:0}}
+
 </style>
 </head>
 <body>
+<aside class="sidebar"><a class="brand" href="#/"><span class="brand-mark">✧</span>OSPARIK</a><nav aria-label="Основная навигация"><a href="#/">Мои дела</a><a href="#/blocks">Библиотека</a></nav><div class="sidebar-foot">Документы и доказательства<br>на вашем устройстве<br><br>Зимний кабинет</div></aside>
 
 <header class="top"><div class="page in">
   <span class="path" id="path"></span>
-  <span class="act">
+  <span class="act"><button class="btn btn-sm" data-act="winter-theme" aria-pressed="true">✧ Зимняя тема</button>
     <button class="btn btn-sm" id="btn-profile">Профиль</button>
     <button class="btn btn-sm" id="btn-backup">Резервная копия</button>
   </span>
 </div></header>
 
 <main class="page" id="app"></main>
+<footer class="build-version">OSPARIK · версия 2.0 · 01.12.2026</footer>
 <div id="modal-root"></div>
 
 <!-- @@PDFJS_WORKER@@ -->
@@ -467,6 +495,8 @@ tr.click{cursor:pointer}
 <!-- @@IMPORT@@ -->
 <!-- @@FORMAT@@ -->
 <!-- @@STORE@@ -->
+<!-- @@GUIDE@@ -->
+<!-- @@GUIDEUI@@ -->
 <!-- @@DOC@@ -->
 <!-- @@APP@@ -->
 </body>

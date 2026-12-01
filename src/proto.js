@@ -489,7 +489,7 @@
 
   function verdict(d) {
     const gap = S.valueGap(d);
-    if (!gap) return '<div class="verdict">Внесите рыночную стоимость из решения об оценке.</div>';
+    if (!gap || gap.price == null) return '<div class="verdict">Внесите рыночную стоимость из решения об оценке.</div>';
     if (d.valuation.gratuitous) return `<div class="verdict ok">Встречного предоставления нет. В конкурсную массу заявляется ${esc(D.money(gap.market))} ₽.</div>`;
     if (gap.gap > 0) return `<div class="verdict ok">Рыночная стоимость выше цены договора${gap.ratio ? ' в ' + esc(S.ratioText(gap.ratio)) + ' раза' : ''}: разница ${esc(D.money(gap.gap))} ₽.</div>`;
     return '<div class="verdict">Рыночная стоимость не выше цены договора — неравноценность из этих цифр не следует.</div>';

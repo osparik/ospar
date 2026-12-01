@@ -16,7 +16,7 @@
   // работает как раньше, просто без таблиц по отчёту.
   const OKB = () => globalThis.ZOkb || null;
   const KEY = 'osparik-db';
-  const SCHEMA = 1;
+  const SCHEMA = 2;
 
   const uid = () => 'x' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
   const now = () => new Date().toISOString();
@@ -65,6 +65,7 @@
       accountsBanks: '',
       offerDays: '10',      // срок ответа на предложение о возврате
       debtorNameGen: '',    // «…имуществом должника Абрамовой Зарият Руслановны»
+      creditors: [],
       okb: null,            // урезанный кредитный отчёт ОКБ, если он загружен
       debtorId: debtor.id,
       parties: [debtor],
@@ -122,9 +123,11 @@
         gratuitous: false,
         contractPrice: '',   // пусто — берём сумму сделки
         marketValue: '',
+        date: '',
         decision: '',        // реквизиты решения об оценке
         note: ''
       },
+      guide: { step: 0, answers: {}, proofs: {}, confirmed: {}, evidence: [], creditorIds: [], creditorFormat: 'table', dateBasis: 'date', statementId: '' },
       grounds: [],          // по каким пунктам оспариваем — выбирается первым шагом
       flags: {
         unequal: false, harm: false, affiliation: false, preference: false,
@@ -229,6 +232,7 @@
         }
         const proto = newDeal();
         for (const k of Object.keys(proto)) if (d[k] === undefined) d[k] = proto[k];
+        d.guide = Object.assign(newDeal().guide, d.guide || {});
         d.object = Object.assign(newObject(d.object && d.object.kind), d.object || {});
         // Раньше неравноценность описывалась парой «исполнение должника /
         // встречное исполнение». Переносим: то, что отдал должник, — это и есть
@@ -516,9 +520,9 @@
     const market = marketValue(deal);
     if (market == null) return null;
     const price = contractPrice(deal);
-    const gap = market - (price || 0);
+    const gap = price == null ? null : market - price;
     const ratio = price > 0 ? market / price : null;
-    return { market: market, price: price || 0, gap: gap, ratio: ratio };
+    return { market: market, price: price, gap: gap, ratio: ratio };
   }
 
   /** «в 1,43 раза» — так кратность пишут в заявлении. */
@@ -931,6 +935,7 @@
   function statementBlocks(db, kase, deal, statement) {
     const st = statement || mainStatement(deal);
     const lib = library(db, st.kind);
+    if (st.guide) lib.push({id:'guide_facts',name:'Обстоятельства из помощника',group:'Фактические обстоятельства',template:'',align:'justify'}, {id:'guide_creditors',name:'Выбранные обязательства кредиторов',group:'Фактические обстоятельства',template:'',align:'justify',auto:'guide_creditors'});
     const ctx = condContext(kase, deal);
     const known = new Map(lib.map((b) => [b.id, b]));
 
@@ -1003,6 +1008,7 @@
       }
       if (out.length && out[out.length - 1].kind === 'p' && out[out.length - 1].text.trim() === '') out.pop();
 
+      if (b.id === 'guide_creditors' && st.guide) { out.push(...JSON.parse(JSON.stringify(st.guide.creditItems || []))); continue; }
       const table = autoTable(b, kase, deal);
       if (table) out.push(table);
     }
@@ -1119,6 +1125,8 @@
       }
     }
 
+    if (st.guide) warnings.push(...(st.guide.warnings || []));
+
     // Незаполненные переменные включённых блоков
     const vars = context(db, kase, deal, st.kind);
     const missing = new Set();
@@ -1135,7 +1143,9 @@
     st.versions.push({
       id: uid(), no: st.seq, createdAt: now(), note: note || '',
       text: documentText(db, kase, deal, st),
-      blocks: JSON.parse(JSON.stringify(st.blocks))
+      blocks: JSON.parse(JSON.stringify(st.blocks)),
+      guide: st.guide ? JSON.parse(JSON.stringify(st.guide)) : null,
+      free: st.free ? JSON.parse(JSON.stringify(st.free)) : null
     });
     return st.versions[st.versions.length - 1];
   }
@@ -1144,6 +1154,8 @@
     const v = statement.versions.find((x) => x.id === versionId);
     if (!v) return false;
     statement.blocks = JSON.parse(JSON.stringify(v.blocks));
+    if (Object.prototype.hasOwnProperty.call(v, 'guide')) statement.guide = v.guide ? JSON.parse(JSON.stringify(v.guide)) : null;
+    if (Object.prototype.hasOwnProperty.call(v, 'free')) statement.free = v.free ? JSON.parse(JSON.stringify(v.free)) : null;
     return true;
   }
 
@@ -1188,6 +1200,7 @@
     copy.date = '';
     copy.contractDate = '';
     copy.documents = [];
+    copy.guide = newDeal().guide;
     for (const st of copy.statements) {
       st.id = uid();
       st.versions = [];

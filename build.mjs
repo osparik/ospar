@@ -81,6 +81,8 @@ const page = (file, script) => src(file)
   .replace('<!-- @@IMPORT@@ -->', () => `<script>${safe(src('import.js'))}</script>`)
   .replace('<!-- @@FORMAT@@ -->', () => `<script>${safe(src('format.js'))}</script>`)
   .replace('<!-- @@STORE@@ -->', () => `<script>${safe(src('store.js'))}</script>`)
+  .replace('<!-- @@GUIDE@@ -->', () => `<script>${safe(src('guide.js'))}</script>`)
+  .replace('<!-- @@GUIDEUI@@ -->', () => `<script>${safe(src('guide-ui.js'))}</script>`)
   .replace('<!-- @@DOC@@ -->', () => `<script>${safe(src('doc.js'))}</script>`)
   .replace('<!-- @@APP@@ -->', () => `<script>${safe(src(script))}</script>`);
 
@@ -89,7 +91,7 @@ const proto = page('proto.html', 'proto.js');
 
 for (const [name, text] of [['app.html', html], ['proto.html', proto]]) {
   for (const marker of ['@@APPSTYLE@@', '@@FONT@@', '@@PDFJS@@', '@@PDFJS_WORKER@@', '@@PARSER@@',
-    '@@FORMAT@@', '@@DATA@@', '@@OKB@@', '@@ACCOUNTS@@', '@@IMPORT@@', '@@STORE@@', '@@DOC@@', '@@APP@@']) {
+    '@@GUIDE@@', '@@GUIDEUI@@', '@@FORMAT@@', '@@DATA@@', '@@OKB@@', '@@ACCOUNTS@@', '@@IMPORT@@', '@@STORE@@', '@@DOC@@', '@@APP@@']) {
     if (text.includes(marker)) throw new Error(`${name}: метка ${marker} не подставлена`);
   }
 }

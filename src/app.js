@@ -19,6 +19,8 @@
   const IMP = globalThis.ZImport;
   const F = globalThis.ZFormat;
   const formatOf = c => F.presentation(c, db.profile);
+  const G = globalThis.ZGuide;
+  const GU = globalThis.ZGuideUI;
   const OKB = globalThis.ZOkb;
   const P = globalThis.OKBParser;
 
@@ -66,6 +68,7 @@
     const p = raw.split('/').filter(Boolean).map(decodeURIComponent);
     if (!p.length) return { name: 'cases' };
     if (p[0] === 'case' && p[1]) return { name: 'case', caseId: p[1] };
+    if (p[0] === 'guide' && p[2]) return {name:'guide',caseId:p[1],dealId:p[2]};
     if (p[0] === 'deal' && p[2]) return { name: 'deal', caseId: p[1], dealId: p[2] };
     if (p[0] === 'builder' && p[2]) return { name: 'builder', caseId: p[1], dealId: p[2], docId: p[3] || '' };
     if (p[0] === 'blocks') return { name: 'blocks' };
@@ -112,6 +115,12 @@
   };
 
   function setPath(path, value) {
+    const match = /^deal\.guide\.(?:answers|proofs)\.([^.]+)$/.exec(path);
+    if (match && currentDeal() && getPath(path) !== value) {
+      G.ensure(currentDeal()).confirmed[match[1]] = false;
+      const check = document.querySelector('[data-bind="deal.guide.confirmed.'+match[1]+'"]');
+      if (check) check.checked = false;
+    }
     const r = resolve(path);
     if (r) r.obj[r.key] = value;
   }
@@ -194,6 +203,8 @@
    * поиск, сортировка и плотный список, где на экран помещается три десятка
    * дел, а не четыре.
    */
+  const guideCtx = () => ({db,c:currentCase(),d:currentDeal(),S,D,G,field,esc,attr,go,saveNow,render,note,openModal,closeModal,confirmBox,pickFile,pdfPages,IMP,dealMainTab,dealPartiesTab,dealObjectTab,dealGroundTab,caseReqTab,partyModal,importOkb});
+
   function screenCases() {
     if (!db.cases.length) return casesEmpty();
 
@@ -217,10 +228,12 @@
         </div>
         <div class="reg-act">
           <button class="btn" data-act="import-form">Загрузить печатную форму</button>
-          <button class="btn pri" data-act="new-case">Новое дело</button>
+          <button class="btn pri" data-act="new-case">+ Новое дело</button>
         </div>
       </div>
       </div>
+      <div class="registry-summary"><div><span>Всего дел</span><b>${db.cases.length}</b></div><div><span>Черновиков</span><b>${total.draft}</b></div><div><span>Готово</span><b>${total.ready}</b></div></div>
+      <label class="registry-sort">Порядок дел <select id="case-sort">${COLUMNS.map(col=>`<option value="${col.id}" ${sort.by===col.id?'selected':''}>${esc(col.name)}</option>`).join('')}</select></label>
       <input class="find" id="find" type="search" value="${attr(find)}"
         placeholder="Номер дела или фамилия должника" autocomplete="off">
       <div class="reg-body" id="reg-body">${casesTable()}</div>
@@ -271,24 +284,7 @@
     if (!rows.length) {
       return `<p class="hint" style="padding:18px 2px">По запросу «${esc(find)}» ничего не нашлось.</p>`;
     }
-    const head = COLUMNS.map((col) =>
-      `<th${col.r ? ' class="r"' : ''}><button class="sortb${sort.by === col.id ? ' on' : ''}"
-        data-sort="${col.id}">${esc(col.name)}${sort.by === col.id ? (sort.dir === 'asc' ? ' ↑' : ' ↓') : ''}</button></th>`).join('');
-
-    const body = rows.map((c) => {
-      const s = caseStats(c);
-      const debtor = S.partyName(S.debtorOf(c));
-      return `<tr class="click" data-go="#/case/${c.id}">
-        <td data-l="№ дела"><span class="no">${esc(c.number || 'без номера')}</span></td>
-        <td data-l="Должник"><b>${esc(debtor || 'не указан')}</b></td>
-        <td data-l="Суд" class="sub" title="${attr(c.court)}">${esc(shortCourt(c.court) || '—')}</td>
-        <td class="r" data-l="Сделок">${s.deals || '—'}</td>
-        <td class="r" data-l="Готово">${s.ready ? s.ready : (s.deals ? '<span class="sub">0</span>' : '—')}</td>
-        <td class="r sub" data-l="Изменено">${esc(whenShort(c.updatedAt || c.createdAt))}</td>
-      </tr>`;
-    }).join('');
-
-    return `<table class="reg-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+    return `<div class="case-grid">`+rows.map(c=>{const st=caseStats(c);return `<article class="case-tile"><span class="eyebrow">ДЕЛО · ${esc(whenShort(c.updatedAt))}</span><h2>${esc(S.partyName(S.debtorOf(c))||'Новое дело')}</h2><p>${esc(c.number||'Номер не указан')}</p><p class="m">${esc(shortCourt(c.court)||'Заполните сведения о должнике и суде')}</p><div class="tile-bottom"><span>${st.deals} сделок · ${st.ready} готово</span><button class="btn pri" data-go="#/case/${c.id}">Открыть дело</button></div><div class="tile-actions"><button class="linkbtn" data-act="card-import" data-id="${c.id}">Загрузить форму</button><button class="linkbtn" data-go="#/case/${c.id}">Заполнить вручную</button></div></article>`;}).join('')+`</div>`;
   }
 
   /** Пустой экран показывается ровно один раз — до первого дела. */
@@ -296,7 +292,7 @@
     return `<div class="reg">
       <div class="hero">
       <div class="reg-top"><div><h1>Мои дела</h1>
-        <p class="m">Пока ни одного дела.</p></div></div>
+        <p class="m">Пока ни одного дела.</p></div><button class="btn pri" data-act="new-case">+ Новое дело</button></div>
       <button class="drop" data-act="import-form">
         <b>Загрузите печатную форму</b>
         <span>Суд, номер дела, должник и управляющий подставятся сами</span>
@@ -661,7 +657,7 @@
         ? dealMainTab(d) + dealPartiesTab(c, d) + dealObjectTab(d) + dealCircTab(d)
         : '');
 
-    return head + tail + body;
+    return head + `<div class="mode-bar"><button class="btn pri" data-go="#/guide/${c.id}/${d.id}">Помощник создания заявления</button><button class="btn" data-go="#/builder/${c.id}/${d.id}">Конструктор</button></div>` + tail + body;
   }
 
   /**
@@ -676,7 +672,7 @@
       const on = st.blocks.filter((b) => b.enabled).length;
       return `<div class="party">
         <div style="min-width:0">
-          <div class="nm">${esc(kind.name)}</div>
+          <div class="nm">${esc(st.name || kind.name)}</div>
           <div class="rq">${on ? on + ' ' + D.plural(on, 'блок', 'блока', 'блоков') + ' включено' : 'ещё не собран'}${st.versions.length ? ' · версий: ' + st.versions.length : ''}${check.errors.length ? ' · не заполнено: ' + check.errors.length : ''}</div>
         </div>
         <span class="pill ${st.status === 'ready' ? 'ready' : 'draft'}">${st.status === 'ready' ? 'Готово' : 'Черновик'}</span>
@@ -826,7 +822,7 @@
    */
   function valuationVerdict(d) {
     const gap = S.valueGap(d);
-    if (!gap) {
+    if (!gap || gap.price == null) {
       return '<div class="note calm" style="margin:14px 0 0">Внесите рыночную стоимость из решения ' +
         'об оценке — на ней держится всё оспаривание по пункту 1 статьи 61.2.</div>';
     }
@@ -1678,7 +1674,8 @@
     c.managerContacts = db.profile.contacts;
     db.cases.push(c);
     saveNow();
-    go('#/case/' + c.id);
+    find = '';
+    if (route.name === 'cases') render(); else go('#/');
   }
 
   function newDeal() {
@@ -1689,7 +1686,7 @@
     saveNow();
     // Первый вопрос по новой сделке — по какому пункту её оспаривать.
     tabs.deal = 'ground';
-    go('#/deal/' + c.id + '/' + d.id);
+    go('#/guide/' + c.id + '/' + d.id);
   }
 
   function toggleFree() {
@@ -1748,10 +1745,12 @@
       (S.partyShort(S.counterpartyOf(c, d)) || 'контрагент'));
     const make = () => {
       X.download(X.docxBytes(paras, name, formatOf(c)), name + '.docx', X.DOCX_MIME);
-      if (st.status !== 'ready' && check.ok) { st.status = 'ready'; saveNow(); }
+      if (st.status !== 'ready' && check.ok && !(st.guide && check.warnings.length)) { st.status = 'ready'; saveNow(); }
     };
 
-    if (check.errors.length) {
+    if (st.guide && check.warnings.length) {
+      confirmBox('Черновик: '+check.warnings.join(' ')+' Скачать с указанными пробелами?', make);
+    } else if (check.errors.length) {
       confirmBox('Не заполнено обязательных полей: ' + check.errors.length +
         ' (' + check.errors.map((e) => e.field).join(', ') + '). Выгрузить с прочерками?', make);
     } else {
@@ -1832,7 +1831,7 @@
     return null;
   }
 
-  async function importPrintForm() {
+  async function importPrintForm(cardTarget) {
     const file = await pickFile('.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     if (!file) return;
 
@@ -1854,7 +1853,7 @@
       k === 'procedure' ? D.nameOf(D.PROCEDURES, data[k])
         : /Date$/.test(k) ? D.dateShort(data[k]) : data[k])}</b></td></tr>`).join('');
     const lost = data.missing.filter((k) => IMP.FIELD_NAMES[k]).map((k) => IMP.FIELD_NAMES[k]);
-    const target = currentCase();
+    const target = cardTarget || currentCase();
 
     openModal(`<h3>Печатная форма прочитана</h3>
       <p class="lead">Распознано ${shown.length} ${D.plural(shown.length, 'поле', 'поля', 'полей')}.
@@ -1866,7 +1865,7 @@
       <div class="foot">
         <button class="btn" data-act="modal-close">Отмена</button>
         ${target ? '<button class="btn" id="imp-here">Обновить текущее дело</button>' : ''}
-        <button class="btn pri" id="imp-new">Создать дело</button>
+        ${target ? '' : '<button class="btn pri" id="imp-new">Создать дело</button>'}
       </div>`, (root, close) => {
       const finish = (kase) => {
         const respondent = applyPrintForm(kase, data);
@@ -1879,7 +1878,7 @@
         go('#/case/' + kase.id);
         render();
       };
-      $('#imp-new', root).addEventListener('click', () => {
+      if ($('#imp-new', root)) $('#imp-new', root).addEventListener('click', () => {
         const kase = S.newCase();
         db.cases.push(kase);
         finish(kase);
@@ -2114,12 +2113,16 @@
   }
 
   function render() {
+    document.body.classList.toggle('winter',db.winterTheme!==false);
+    const themeButton = document.querySelector('[data-act="winter-theme"]'); if(themeButton) themeButton.setAttribute('aria-pressed',String(db.winterTheme!==false));
     const app = $('#app');
-    app.innerHTML = route.name === 'case' ? screenCase()
+    app.innerHTML = route.name === 'guide' ? (currentCase() && currentDeal() ? GU.screen(guideCtx()) : notFound()) : route.name === 'case' ? screenCase()
       : route.name === 'deal' ? screenDeal()
         : route.name === 'builder' ? screenBuilder()
           : route.name === 'blocks' ? screenBlocks()
             : screenCases();
+    if (route.name === 'guide') save();
+    if (route.name === 'builder' && currentDeal()) app.insertAdjacentHTML('afterbegin', `<div class="mode-bar"><button class="btn" data-go="#/guide/${route.caseId}/${route.dealId}">Помощник создания заявления</button><span class="m">Конструктор: блоки, свои тексты и свободное редактирование</span></div>`);
     if (route.name === 'builder') save();     // statementBlocks мог достроить состав
     $('#path').innerHTML = pathLine();
     document.title = titleFor() + ' — Конструктор заявлений';
@@ -2162,6 +2165,7 @@
 
   function titleFor() {
     const c = currentCase();
+    if (route.name === 'guide') return 'Помощник';
     if (route.name === 'builder') return 'Конструктор';
     if (route.name === 'blocks') return 'Библиотека блоков';
     if (c) return c.number || 'Дело';
@@ -2205,6 +2209,8 @@
 
   document.addEventListener('change', (e) => {
     const el = e.target;
+    if(el.id==='case-sort'){sort={by:el.value,dir:'desc'};refreshRegistry();return;}
+    if (route.name === 'guide' && currentDeal() && GU.change(el, guideCtx())) return;
 
     if (el.dataset.arr) {
       const r = resolve(el.dataset.arr);
@@ -2214,6 +2220,7 @@
       r.obj[r.key] = [...list];
       saveNow();
       if (route.name === 'builder') refreshBuilder();
+      if (route.name === 'guide') render();
       return;
     }
 
@@ -2232,7 +2239,7 @@
       // как выбор основания.
       if (path === 'deal.valuation.gratuitous') {
         const kase = currentCase(), deal = currentDeal();
-        if (kase && deal) syncBlocks(kase, deal);
+        if (kase && deal) for(const st of deal.statements.filter(st=>!st.guide&&!S.isFree(st))) for(const b of S.statementBlocks(db,kase,deal,st)) if(b.condition&&!b.overridden)b.ref.enabled=b.available;
       }
       saveNow();
       if (!inModal) render();
@@ -2249,7 +2256,7 @@
       el.value = normMoney(el.value);
       setPath(el.dataset.bind, el.value);
     } else {
-      setPath(el.dataset.bind, el.value);
+      setPath(el.dataset.bind, el.dataset.bind === 'deal.valuation.gratuitous' ? el.value === 'true' : el.value);
     }
     saveNow();
 
@@ -2267,6 +2274,8 @@
       return;
     }
 
+    const gb = e.target.closest('[data-guide]');
+    if (gb) { GU.action(gb, guideCtx()).catch(err => note('Не удалось выполнить: '+err.message)); return; }
     const nav = e.target.closest('[data-go]');
     if (nav) { go(nav.dataset.go); return; }
 
@@ -2296,6 +2305,8 @@
     const c = currentCase(), d = currentDeal();
 
     switch (act) {
+      case 'card-import': { const target=db.cases.find(x=>x.id===id); if(target) importPrintForm(target); break; }
+      case 'winter-theme': db.winterTheme = db.winterTheme === false; document.body.classList.toggle('winter',db.winterTheme!==false); saveNow(); render(); break;
       case 'modal-close': closeModal(); break;
       case 'new-case': newCase(); break;
       case 'import-form': importPrintForm(); break;
@@ -2403,7 +2414,7 @@
         S.setGrounds(d, [...set]);
         // Состав правовых блоков пересобирается по выбору: он и есть ответ
         // на вопрос «что доказываем».
-        for (const st of d.statements) {
+        for (const st of d.statements.filter(st=>!st.guide&&!S.isFree(st))) {
           for (const b of S.statementBlocks(db, c, d, st)) {
             if (b.condition) b.ref.enabled = b.available;
           }
