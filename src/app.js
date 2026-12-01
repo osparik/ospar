@@ -59,6 +59,8 @@
 
   let route = { name: 'cases' };
   let tabs = { case: 'req', deal: 'main' };
+  let selectedCaseId = '';
+  let homeTab = 'documents';
   let find = '';                              // строка поиска в реестре дел
   let openBlocks = new Set();
 
@@ -220,103 +222,98 @@
     return entries.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
   }
 
-  function recentWork() {
-    const recent = db.cases.flatMap(c => c.deals.flatMap(d => workForDeal(c, d)))
-      .sort((a, b) => String(b.at || '').localeCompare(String(a.at || ''))).slice(0, 3);
-    if (!recent.length) return '';
-    return `<section class="recent-work" aria-labelledby="recent-title">
-      <h2 id="recent-title">Продолжить работу</h2>
-      <div class="recent-grid">${recent.map(({c, d, href, name, at}) => `<a class="recent-item" href="${attr(href)}">
-        <span class="recent-kind">${esc(name)}<span aria-hidden="true">↗</span></span>
-        <strong>${esc(S.partyName(S.debtorOf(c)) || c.number || 'Должник не указан')}</strong>
-        <span class="recent-deal">${esc(dealLabel(d))}</span>
-        <span class="recent-date">${esc(whenShort(at))}</span>
-      </a>`).join('')}</div>
-    </section>`;
-  }
-
-  function screenCases() {
-    if (!db.cases.length) return casesEmpty();
-    return `<div class="reg">
-      <div class="home-heading reg-top">
-        <h1>Мои дела</h1>
-        <div class="reg-act">
-          <button class="btn" data-act="import-form">Загрузить печатную форму</button>
-          <button class="btn pri" data-act="new-case">+ Новое дело</button>
-        </div>
-      </div>
-      ${recentWork()}
-      <section class="all-cases" aria-labelledby="cases-title">
-        <div class="cases-heading"><h2 id="cases-title">Должники и сделки</h2>
-          <input class="find" id="find" type="search" value="${attr(find)}" aria-label="Поиск дел"
-            placeholder="Номер дела или фамилия должника" autocomplete="off"></div>
-        <div id="reg-body">${casesTable()}</div>
-      </section>
-    </div>`;
-  }
-
-  /** Все суды здесь арбитражные — слова «Арбитражный суд» в каждой строке лишние. */
-  const shortCourt = (name) => String(name || '').replace(/^Арбитражный\s+суд\s+/i, '');
-
-  /** «сегодня», «вчера», дальше — датой: точность до минуты тут не нужна. */
-  function whenShort(iso) {
-    if (!iso) return '—';
-    const day = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
-    const diff = Math.round((day(new Date()) - day(new Date(iso))) / 86400000);
-    if (diff <= 0) return 'сегодня';
-    if (diff === 1) return 'вчера';
-    if (diff < 7) return diff + ' ' + D.plural(diff, 'день', 'дня', 'дней') + ' назад';
-    return D.dateShort(iso.slice(0, 10));
+  function icon(name) {
+    const paths = {
+      folder: '<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+      document: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
+      search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
+      plus: '<path d="M12 5v14M5 12h14"/>',
+      upload: '<path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>'
+    };
+    return `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths[name] || paths.document}</svg>`;
   }
 
   function casesFiltered() {
     const q = find.trim().toLowerCase();
-    const hit = (c) => !q || [c.number, S.partyName(S.debtorOf(c)), c.court]
-      .some((v) => String(v || '').toLowerCase().includes(q));
-    return db.cases.filter(hit).sort((a, b) =>
-      String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    return db.cases.filter(c => !q || [c.number, S.partyName(S.debtorOf(c)), c.court,
+      ...c.deals.map(dealLabel)].some(v => String(v || '').toLowerCase().includes(q)))
+      .sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+  }
+  const homeCase = () => casesFiltered().find(c => c.id === selectedCaseId) || casesFiltered()[0] || null;
+
+  function recentWork() {
+    const recent = db.cases.flatMap(c => c.deals.flatMap(d => workForDeal(c, d)))
+      .sort((a, b) => String(b.at || '').localeCompare(String(a.at || ''))).slice(0, 3);
+    if (!recent.length) return '';
+    return `<section class="recent-work" aria-labelledby="recent-title"><h2 id="recent-title">Недавно открыто</h2>
+      ${recent.map(({c, d, href}) => `<a class="recent-item" href="${attr(href)}">${icon('document')}
+        <span><strong>${esc(dealLabel(d))}</strong><small>${esc(S.partyName(S.debtorOf(c)) || c.number || 'Должник не указан')}</small></span></a>`).join('')}</section>`;
+  }
+
+  function screenCases() {
+    return `<section class="workspace" aria-label="Рабочее пространство">
+      <div class="workspace-toolbar">
+        <label class="workspace-search">${icon('search')}<input id="find" type="search" value="${attr(find)}"
+          placeholder="Найти дело или заявление" aria-label="Поиск дел и заявлений" autocomplete="off"></label>
+        <button class="btn pri create-statement" data-act="start-statement">${icon('plus')}Создать заявление</button>
+      </div>
+      <div id="reg-body">${casesTable()}</div>
+    </section>`;
   }
 
   function casesTable() {
-    const rows = casesFiltered();
-    if (!rows.length) return `<p class="hint search-empty">По запросу «${esc(find)}» ничего не нашлось.</p>`;
-    return `<div class="case-grid">${rows.map(c => `<article class="case-tile" data-case-id="${attr(c.id)}">
-      <div class="case-heading">
-        <h3><a href="#/case/${attr(c.id)}" data-go="#/case/${attr(c.id)}">${esc(S.partyName(S.debtorOf(c)) || 'Новый должник')}</a></h3>
-        <p class="case-number">${esc(c.number || 'Номер дела не указан')}</p>
-        ${c.court ? `<p class="m">${esc(shortCourt(c.court))}</p>` : ''}
+    const rows = casesFiltered(), c = homeCase();
+    return `<div class="workspace-body">
+      <aside class="case-browser" aria-label="Выбор должника">
+        <h1>Мои дела</h1>
+        <div class="case-list">${rows.map(item => `<button class="case-choice${c?.id === item.id ? ' selected' : ''}"
+          data-act="select-case" data-id="${attr(item.id)}" aria-pressed="${c?.id === item.id}">
+          ${icon('folder')}<span><strong>${esc(S.partyName(S.debtorOf(item)) || 'Новый должник')}</strong>
+          <small>${esc(item.number || 'Номер не указан')}</small></span></button>`).join('') ||
+          `<p class="sidebar-empty">${db.cases.length ? 'Дела не найдены' : 'Здесь появятся ваши дела'}</p>`}</div>
+        ${recentWork()}
+      </aside>
+      <section class="case-detail" id="case-detail" aria-label="Выбранное дело">${c ? homeCasePanel(c) : casesEmpty()}</section>
+    </div>`;
+  }
+
+  function homeCasePanel(c) {
+    const shortGrounds = {unequal:'п. 1 ст. 61.2 · Неравноценность',harm:'п. 2 ст. 61.2 · Причинение вреда',preference:'ст. 61.3 · Предпочтение',sham:'ст. 170 ГК РФ · Мнимая или притворная сделка'};
+    return `<header class="case-detail-heading"><h2>${esc(S.partyName(S.debtorOf(c)) || 'Новый должник')}</h2>
+      <p>${esc(c.number || 'Номер дела не указан')}</p></header>
+      <div class="workspace-tabs" role="tablist" aria-label="Сведения о деле">
+        <button id="home-documents" role="tab" aria-controls="home-panel" aria-selected="${homeTab === 'documents'}" data-act="home-tab" data-id="documents">Заявления</button>
+        <button id="home-data" role="tab" aria-controls="home-panel" aria-selected="${homeTab === 'data'}" data-act="home-tab" data-id="data">Данные дела</button>
       </div>
-      <ul class="case-deals">${c.deals.length ? c.deals.map(d => {
+      <div id="home-panel" role="tabpanel" aria-labelledby="home-${homeTab}">
+      ${homeTab === 'data' ? `<dl class="case-data">
+        ${[['Должник', S.partyName(S.debtorOf(c))], ['Номер дела',c.number], ['Суд',c.court], ['Финансовый управляющий',c.managerName]].map(([label,value]) => `<div><dt>${label}</dt><dd>${esc(value || 'Не заполнено')}</dd></div>`).join('')}
+        </dl><a class="btn" href="#/case/${attr(c.id)}">Редактировать реквизиты</a>` :
+      `<div class="document-list">${c.deals.map(d => {
         const work = workForDeal(c, d)[0];
-        const href = work?.href || guideLink(c, d);
-        return `<li class="case-deal">
-          <div><a class="deal-name" href="#/deal/${attr(c.id)}/${attr(d.id)}">${esc(dealLabel(d))}</a>
-            <p class="m">${esc(S.groundNames(d).map(g => g.name).join('; ') || 'Основание ещё не выбрано')}</p></div>
-          <a class="btn btn-sm deal-continue" href="${attr(href)}">${work ? 'Продолжить' : 'Заполнить'}</a>
-        </li>`;
-      }).join('') : '<li class="case-no-deals">Добавьте сделку, чтобы подготовить заявление.</li>'}</ul>
-      <div class="case-add"><button class="btn" data-act="card-new-deal" data-id="${attr(c.id)}">+ Добавить сделку</button></div>
-      <div class="tile-actions">
-        <a href="#/case/${attr(c.id)}">Реквизиты дела</a>
-        <button class="linkbtn" data-act="card-import" data-id="${attr(c.id)}">Загрузить форму</button>
+        const st = work?.st || d.statements.find(st => st.id === d.guide?.statementId) || S.mainStatement(d);
+        const ground = (d.grounds || []).map(g => shortGrounds[g] || D.nameOf(D.GROUNDS, g)).filter(Boolean).join('; ');
+        const others = d.statements.filter(x => x.id !== st.id && hasDocument(x));
+        return `<article class="case-document" data-deal-id="${attr(d.id)}">
+          <span class="document-icon">${icon('document')}</span>
+          <div class="document-info"><h3><a href="#/deal/${attr(c.id)}/${attr(d.id)}">${esc(dealLabel(d))}</a></h3>
+            <p>${esc(ground || 'Выберите основание оспаривания')}</p>
+            ${others.length ? `<details class="other-documents"><summary>Другие документы по сделке</summary>${others.map(x => `<a href="${attr(builderLink(c,d,x))}">${esc(x.name || S.kindOf(x).name)}</a>`).join('')}</details>` : ''}</div>
+          <div class="document-actions"><a class="btn pri" href="${attr(work?.href || guideLink(c,d))}">Открыть</a>
+            <a class="constructor-link" href="${attr(builderLink(c,d,st))}">Конструктор</a></div>
+        </article>`;
+      }).join('') || '<div class="documents-empty"><h3>Подготовьте первое заявление</h3><p>Добавьте сделку и выберите основание оспаривания.</p></div>'}</div>
+      <button class="btn add-deal" data-act="card-new-deal" data-id="${attr(c.id)}">${icon('plus')}Добавить сделку</button>`}
       </div>
-    </article>`).join('')}</div>`;
+      <div class="print-form-row"><span>${icon('document')}Печатная форма</span>
+        <button class="linkbtn" data-act="card-import" data-id="${attr(c.id)}">${icon('upload')}Загрузить</button></div>`;
   }
 
   function casesEmpty() {
-    return `<div class="reg">
-      <div class="home-heading reg-top"><h1>Мои дела</h1>
-        <button class="btn pri" data-act="new-case">+ Новое дело</button></div>
-      <div class="home-empty">
-        <svg class="holiday-decor holiday-empty-tree" viewBox="0 0 180 200" aria-hidden="true" focusable="false"><use href="#holiday-tree"/></svg>
-        <div><h2>Начните с первого дела</h2>
-          <button class="drop" data-act="import-form"><b>Загрузить печатную форму</b>
-            <span>Суд, номер дела, должник и управляющий подставятся сами</span></button>
-          <p class="m">Или <button class="linkbtn" data-act="new-case">заполните реквизиты вручную</button>.</p>
-        </div>
-      </div>
-      <p class="home-storage m">Дела сохраняются в этом браузере на вашем устройстве.</p>
-    </div>`;
+    if (db.cases.length) return `<div class="documents-empty search-empty">${icon('search')}<h2>Ничего не найдено</h2><p>Попробуйте другую фамилию, номер дела или название сделки.</p></div>`;
+    return `<div class="workspace-empty"><span class="empty-document">${icon('document')}</span>
+      <h2>Первое заявление — начнём?</h2><p>Нажмите «Создать заявление». Реквизиты можно заполнить вручную или загрузить из печатной формы.</p>
+      <span class="local-caption">Дела сохраняются в этом браузере</span></div>`;
   }
 
   /* ================= экран дела ================= */
@@ -1306,7 +1303,12 @@
   /** Перерисовка одного реестра: строка поиска при этом не теряет фокус. */
   function refreshRegistry() {
     const body = $('#reg-body');
-    if (body) body.innerHTML = casesTable();
+    if (body) {
+      const list = $('.case-list',body), position = [list?.scrollLeft || 0, list?.scrollTop || 0];
+      body.innerHTML = casesTable();
+      const next = $('.case-list',body);
+      if (next) { next.scrollLeft=position[0];next.scrollTop=position[1]; }
+    }
   }
 
   function refreshBuilder() {
@@ -1359,15 +1361,31 @@
   let closeModal = () => { };
 
   function openModal(html, onMount) {
+    const previousFocus = document.activeElement;
+    closeModal();
     const root = $('#modal-root');
-    root.innerHTML = `<div class="modal"><div class="box">${html}</div></div>`;
-    const box = $('.modal', root);
-    box.addEventListener('click', (e) => { if (e.target === box) close(); });
-    function close() { root.innerHTML = ''; closeModal = () => { }; document.removeEventListener('keydown', onKey); }
-    function onKey(e) { if (e.key === 'Escape') close(); }
+    root.innerHTML = `<div class="modal"><div class="box" role="dialog" aria-modal="true" tabindex="-1">${html}</div></div>`;
+    const overlay = $('.modal', root), box = $('.box',root), heading = $('h3',box);
+    if (heading) { heading.id = 'dialog-title';box.setAttribute('aria-labelledby',heading.id); }
+    overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+    function close() {
+      root.innerHTML = '';closeModal = () => {};document.removeEventListener('keydown',onKey);
+      if (previousFocus?.isConnected) previousFocus.focus({preventScroll:true});
+    }
+    function onKey(e) {
+      if (e.key === 'Escape') {e.preventDefault();close();return;}
+      if (e.key !== 'Tab') return;
+      const items = $$('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href]',box)
+        .filter(el => !el.closest('[hidden]') && el.type !== 'hidden');
+      if (!items.length) {e.preventDefault();box.focus();return;}
+      const first=items[0],last=items.at(-1);
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === box)) {e.preventDefault();last.focus();}
+      else if (!e.shiftKey && document.activeElement === last) {e.preventDefault();first.focus();}
+    }
     document.addEventListener('keydown', onKey);
     closeModal = close;
     if (onMount) onMount(root, close);
+    if (box.isConnected) ($$('input,select,textarea,button',box).find(el => !el.closest('[hidden]') && el.type !== 'hidden') || box).focus();
     return close;
   }
 
@@ -1647,16 +1665,47 @@
 
   /* ================= действия ================= */
 
-  function newCase() {
+  function newCase(values = {}) {
     const c = S.newCase();
     c.managerName = db.profile.name;
     c.managerSro = db.profile.sro;
     c.managerAddress = db.profile.address;
     c.managerContacts = db.profile.contacts;
+    S.debtorOf(c).fio = values.name || '';
+    c.number = values.number || '';
     db.cases.push(c);
-    saveNow();
+    selectedCaseId = c.id;
     find = '';
-    if (route.name === 'cases') render(); else go('#/');
+    return c;
+  }
+
+  function startStatement() {
+    const selected = homeCase();
+    openModal(`<h3>Новое заявление</h3><p class="lead">Выберите дело, к которому относится сделка.</p>
+      <label class="lb" for="create-case">Дело</label>
+      <select id="create-case">${db.cases.map(c => `<option value="${attr(c.id)}" ${c.id === selected?.id ? 'selected' : ''}>${esc([S.partyName(S.debtorOf(c)) || 'Должник не указан', c.number].filter(Boolean).join(' · '))}</option>`).join('')}
+      <option value="new" ${!selected ? 'selected' : ''}>Новое дело</option></select>
+      <div id="create-case-fields" class="create-case-fields" ${selected ? 'hidden' : ''}>
+        <button class="create-import" id="create-import">${icon('upload')}<span><b>Загрузить печатную форму</b><small>Реквизиты подставятся из DOCX</small></span></button>
+        <div class="form"><div><label class="lb" for="create-name">ФИО должника</label><input id="create-name" type="text" autocomplete="off"></div>
+        <div><label class="lb" for="create-number">Номер дела</label><input id="create-number" type="text" placeholder="А00-000/2026" autocomplete="off"></div></div>
+        <p class="hint">Для начала достаточно имени или номера дела.</p>
+      </div><p class="create-error" id="create-error" role="alert" hidden></p>
+      <div class="foot"><button class="btn" data-act="modal-close">Отмена</button><button class="btn pri" id="create-submit">Перейти к сделке</button></div>`, (root, close) => {
+        $('#create-case',root).addEventListener('change', e => {$('#create-case-fields',root).hidden = e.target.value !== 'new';$('#create-error',root).hidden = true;});
+        $('#create-import',root).addEventListener('click', () => importPrintForm(null, {createStatement:true}));
+        $('#create-submit',root).addEventListener('click', () => {
+          const id = $('#create-case',root).value;
+          let c = db.cases.find(c => c.id === id);
+          if (id === 'new') {
+            const name = $('#create-name',root).value.trim(), number = $('#create-number',root).value.trim();
+            if (!name && !number) { const err=$('#create-error',root);err.textContent='Укажите имя должника или номер дела.';err.hidden=false;$('#create-name',root).focus();return; }
+            c = newCase({name,number});
+          }
+          if (!c) return;
+          close();homeTab='documents';newDeal(c.id);
+        });
+      });
   }
 
   function newDeal(caseId) {
@@ -1813,7 +1862,7 @@
     return null;
   }
 
-  async function importPrintForm(cardTarget) {
+  async function importPrintForm(cardTarget, options = {}) {
     const file = await pickFile('.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     if (!file) return;
 
@@ -1835,7 +1884,7 @@
       k === 'procedure' ? D.nameOf(D.PROCEDURES, data[k])
         : /Date$/.test(k) ? D.dateShort(data[k]) : data[k])}</b></td></tr>`).join('');
     const lost = data.missing.filter((k) => IMP.FIELD_NAMES[k]).map((k) => IMP.FIELD_NAMES[k]);
-    const target = cardTarget || currentCase();
+    const target = options.createStatement ? null : cardTarget || currentCase();
 
     openModal(`<h3>Печатная форма прочитана</h3>
       <p class="lead">Распознано ${shown.length} ${D.plural(shown.length, 'поле', 'поля', 'полей')}.
@@ -1857,8 +1906,12 @@
         if (respondent) for (const deal of kase.deals) if (!deal.counterpartyId) deal.counterpartyId = respondent.id;
         if (!saveNow()) return;
         close();
-        go('#/case/' + kase.id);
-        render();
+        selectedCaseId = kase.id;
+        if (options.createStatement) {
+          newDeal(kase.id);
+          if (respondent) kase.deals.at(-1).counterpartyId = respondent.id;
+          saveNow();
+        } else { go('#/case/' + kase.id); render(); }
       };
       if ($('#imp-new', root)) $('#imp-new', root).addEventListener('click', () => {
         const kase = S.newCase();
@@ -2095,7 +2148,10 @@
   }
 
   function render() {
-    document.body.classList.add('winter');
+    document.body.classList.add('graphite');
+    document.body.classList.toggle('home-screen',route.name==='cases');
+    $('#nav-cases').classList.toggle('active',route.name!=='blocks');
+    $('#nav-library').classList.toggle('active',route.name==='blocks');
     const app = $('#app');
     app.innerHTML = route.name === 'guide' ? (currentCase() && currentDeal() ? GU.screen(guideCtx()) : notFound()) : route.name === 'case' ? screenCase()
       : route.name === 'deal' ? screenDeal()
@@ -2277,7 +2333,9 @@
       case 'card-new-deal': newDeal(id); break;
       case 'card-import': { const target=db.cases.find(x=>x.id===id); if(target) importPrintForm(target); break; }
       case 'modal-close': closeModal(); break;
-      case 'new-case': newCase(); break;
+      case 'start-statement': startStatement(); break;
+      case 'select-case': selectedCaseId=id;homeTab='documents';refreshRegistry();$$('[data-act="select-case"]').find(el=>el.dataset.id===id)?.focus({preventScroll:true});break;
+      case 'home-tab': homeTab=id==='data'?'data':'documents';refreshRegistry();$('#home-'+homeTab)?.focus();break;
       case 'import-form': importPrintForm(); break;
       case 'toggle-free': toggleFree(); break;
       case 'free-reassemble': reassembleFree(); break;
@@ -2543,10 +2601,18 @@
 
   /* ---------- шапка и маршрут ---------- */
 
+  document.addEventListener('keydown', e => {
+    if (!e.target.matches?.('.workspace-tabs [role="tab"]') || !['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+    e.preventDefault();
+    const tabs=$$('.workspace-tabs [role="tab"]');
+    const index=e.key==='Home'?0:e.key==='End'?tabs.length-1:(tabs.indexOf(e.target)+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+    tabs[index].click();
+  });
   $('#btn-profile').addEventListener('click', profileModal);
 
   function openRoute() {
     route = parseHash();
+    if (route.caseId) { selectedCaseId=route.caseId;homeTab='documents'; }
     const d = currentDeal();
     if (d && route.name === 'builder') currentDoc().lastOpenedAt = new Date().toISOString();
     if (d && route.name === 'guide') d.guide.lastOpenedAt = new Date().toISOString();

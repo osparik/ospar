@@ -16,9 +16,28 @@ assert.equal($('.sidebar'),null);
 assert.equal($('.registry-summary'),null);
 assert.equal($('#case-sort'),null);
 assert.equal($('.recent-work'),null);
-await click('[data-act="new-case"]');assert.equal(data().cases.length,1);assert.ok($('.case-tile'));assert.ok($('[data-act="card-import"]'));assert.equal(w.location.hash,'');
-await click('.case-tile [data-go]');assert.match(w.location.hash,/#\/case\//);assert.ok($('[data-act="import-form"]'));
-await click('[data-act="new-deal"]');assert.match(w.location.hash,/#\/guide\//);assert.equal($$('.guide-steps button').length,3);
+async function createCase(name) {
+  await click('[data-act="start-statement"]');
+  const select=$('#create-case');select.value='new';select.dispatchEvent(new w.Event('change',{bubbles:true}));
+  $('#create-name').value=name;
+  await click('#create-submit');
+}
+assert.ok($('.case-browser'));assert.ok($('.workspace-empty'));
+await click('[data-act="start-statement"]');assert.ok($('[role="dialog"][aria-modal="true"]'));assert.equal(w.document.activeElement,$('#create-case'));
+w.document.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Tab',shiftKey:true,bubbles:true,cancelable:true}));assert.equal(w.document.activeElement,$('#create-submit'));
+await click('#create-submit');
+assert.ok(!$('#create-error').hidden);assert.equal(data()?.cases.length || 0,0);
+await click('[data-act="modal-close"]');
+await createCase('Тестовый должник А');
+assert.equal(data().cases.length,1);assert.equal(data().cases[0].deals.length,1);
+assert.match(w.location.hash,/#\/guide\//);assert.equal($$('.guide-steps button').length,3);
+const initialCase=data().cases[0],initialDeal=initialCase.deals[0];
+w.location.hash='#/';await settle();assert.ok($('.case-choice.selected'));assert.ok($('[data-act="card-import"]'));
+await click('[data-act="home-tab"][data-id="data"]');assert.ok($('.case-data'));assert.ok($('#home-data').getAttribute('aria-selected')==='true');
+$('#home-data').dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true,cancelable:true}));assert.equal($('#home-documents').getAttribute('aria-selected'),'true');
+$('#home-documents').dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true}));assert.equal($('#home-data').getAttribute('aria-selected'),'true');
+await click('a[href="#/case/'+initialCase.id+'"]');assert.match(w.location.hash,/#\/case\//);assert.ok($('[data-act="import-form"]'));
+w.location.hash='#/guide/'+initialCase.id+'/'+initialDeal.id;await settle();
 await click('[data-guide-ground="harm"]');assert.ok(data().cases[0].deals[0].grounds.includes('harm'));
 await click('[data-guide="step"][data-step="1"]');assert.ok($('[data-bind="deal.date"]'));fill('deal.date','2025-01-02');fill('case.caseStartDate','2026-01-02');
 assert.equal($('[data-guide="step"][data-step="2"]'),null);
@@ -27,7 +46,7 @@ await click('[data-guide="step"][data-step="4"]');await click('[data-guide="add-
 await click('[data-guide="step"][data-step="5"]');assert.ok($('.review-warning'));await click('[data-guide="generate"]');assert.equal($('#merge-save'),null);assert.match(w.location.hash,/#\/builder\//);assert.equal(data().cases[0].deals[0].statements.length,2);assert.ok($('[data-act="toggle-free"]'));assert.ok($('[data-act="export-docx"]'));
 const current=data(),c=current.cases[0],d=c.deals[0],st=d.statements.find(s=>s.guide);const rendered=w.ZStore.buildDocument(current,c,d,{statement:st});assert.equal(rendered.filter(x=>x.id==='guide_creditors').length,1);assert.ok(!rendered.some(x=>x.blockId==='okb_overdue'));
 await click('[data-go^="#/guide/"]');assert.ok($('#app').textContent.includes('Проверка позиции'));await click('[data-guide="update"]');await click('#merge-save');assert.equal(data().cases[0].deals[0].statements.length,2);assert.equal(data().cases[0].deals[0].statements.find(s=>s.guide).versions.length,1);
-assert.equal($('[data-act="winter-theme"]'),null);assert.equal(w.document.body.classList.contains('winter'),true);
+assert.equal($('[data-act="winter-theme"]'),null);assert.equal(w.document.body.classList.contains('graphite'),true);
 // Test the real file chooser integration with synthetic in-memory DOCX.
 let upload=null;
 const originalClick=w.HTMLInputElement.prototype.click;
@@ -58,7 +77,7 @@ const evidenceCount=sd.guide.evidence.length;
 pdfLines=['Это текстовый PDF без сведений о страховании. Содержит достаточно текста для проверки неизвестного формата.'];await click('[data-guide="import-nsis"]');assert.equal($('#ev-save'),null);assert.equal(data().cases[0].deals[0].guide.evidence.length,evidenceCount);
 // Home resumes the exact document or guide, and adds transactions to the selected debtor.
 w.location.hash='#/';await settle();
-assert.equal($$('.case-deal').length,1);
+assert.equal($$('.case-document').length,1);
 assert.equal($$('.recent-item').length,1); // No duplicate of the same generated statement.
 assert.equal($('.recent-item').getAttribute('href'),'#/guide/'+c.id+'/'+d.id);
 assert.ok(!$('#app').textContent.includes('Всего дел'));
@@ -68,32 +87,46 @@ w.location.hash=statementRoute;await settle();w.location.hash='#/';await settle(
 assert.equal($('.recent-item').getAttribute('href'),statementRoute);
 await click('.recent-item');assert.equal(w.location.hash,statementRoute);assert.ok($('[data-act="toggle-free"]'));assert.ok($('[data-act="export-docx"]'));
 w.location.hash='#/';await settle();
-await click('[data-act="new-case"]');
+await createCase('Тестовый должник Б');
 const secondCase=data().cases[1];
-assert.equal($$('.recent-item').length,1); // An empty case is not work in progress.
-await click(`[data-act="card-new-deal"][data-id="${secondCase.id}"]`);
-assert.ok(w.location.hash.startsWith('#/guide/'+secondCase.id+'/'));
-assert.equal(data().cases[0].deals.length,1);assert.equal(data().cases[1].deals.length,1);
 w.location.hash='#/';await settle();
 assert.equal($$('.recent-item').length,2);
+assert.equal($('.case-choice.selected').dataset.id,secondCase.id);
+await click(`[data-act="card-new-deal"][data-id="${secondCase.id}"]`);
+assert.ok(w.location.hash.startsWith('#/guide/'+secondCase.id+'/'));
+assert.equal(data().cases[0].deals.length,1);assert.equal(data().cases[1].deals.length,2);
+w.location.hash='#/';await settle();
+assert.equal($$('.recent-item').length,3);
 assert.ok($('.recent-item').getAttribute('href').startsWith('#/guide/'+secondCase.id+'/'));
+await click(`[data-act="select-case"][data-id="${c.id}"]`);
+assert.equal($('.case-choice.selected').dataset.id,c.id);assert.equal($$('.case-document').length,1);
+assert.equal($('.constructor-link').getAttribute('href'),statementRoute);
+await click('.constructor-link');assert.equal(w.location.hash,statementRoute);assert.ok($('[data-act="export-docx"]'));
+w.location.hash='#/';await settle();
 for(let i=0;i<2;i++){
-  await click('[data-act="new-case"]');const next=data().cases.at(-1);
-  await click(`[data-act="card-new-deal"][data-id="${next.id}"]`);
+  await createCase('Тестовый должник '+(i+3));
   w.location.hash='#/';await settle();
 }
 assert.equal($$('.recent-item').length,3);
-assert.ok(!$$('.recent-item').some(el=>el.getAttribute('href')===statementRoute));
+assert.equal($$('.recent-item').at(-1).getAttribute('href'),statementRoute); // Reopening the constructor refreshed recency.
 const search=$('#find');search.focus();search.value='А00-100';search.dispatchEvent(new w.Event('input',{bubbles:true}));
-assert.equal($$('.case-tile').length,1);assert.equal($('.case-tile').dataset.caseId,c.id);assert.equal(w.document.activeElement,search);
-search.value='нет такого дела';search.dispatchEvent(new w.Event('input',{bubbles:true}));assert.equal($$('.case-tile').length,0);assert.ok($('.search-empty'));
-search.value='';search.dispatchEvent(new w.Event('input',{bubbles:true}));assert.equal($$('.case-tile').length,4);
+assert.equal($$('.case-choice').length,1);assert.equal($('.case-choice').dataset.id,c.id);assert.equal(w.document.activeElement,search);
+search.value='нет такого дела';search.dispatchEvent(new w.Event('input',{bubbles:true}));assert.equal($$('.case-choice').length,0);assert.ok($('.search-empty'));
+search.value='';search.dispatchEvent(new w.Event('input',{bubbles:true}));assert.equal($$('.case-choice').length,4);
 await click('#btn-profile');assert.ok($('[data-bind="profile.name"]'));await click('[data-act="modal-close"]');
 // Timestamps survive save/load; the original generated statement and formatting data remain intact.
 w.dispatchEvent(new w.Event('beforeunload'));
 const saved=data();assert.ok(saved.cases[0].deals[0].statements.find(x=>x.id===st.id).lastOpenedAt);
 assert.ok(saved.cases[1].deals[0].guide.lastOpenedAt);
 assert.equal(saved.cases[0].number,'А00-100/2026');
+await click('[data-act="start-statement"]');const countBeforeCancel=data().cases.length;
+await click('[data-act="modal-close"]');assert.equal(data().cases.length,countBeforeCancel);
+upload={name:'synthetic.docx',arrayBuffer:async()=>docx.buffer};
+await click('[data-act="start-statement"]');$('#create-case').value='new';$('#create-case').dispatchEvent(new w.Event('change',{bubbles:true}));
+await click('#create-import');assert.ok($('#imp-new'));assert.equal($('#imp-here'),null);
+await click('#imp-new');assert.equal(data().cases.length,countBeforeCancel+1);
+assert.equal(data().cases.at(-1).number,'А00-100/2026');assert.equal(data().cases.at(-1).deals.length,1);assert.match(w.location.hash,/#\/guide\//);
+assert.equal(data().cases[0].deals[0].statements.find(x=>x.id===st.id).id,st.id);
 assert.deepEqual(errors.map(e=>e.message),[]);
-console.log('DOM: помощник, конструктор, импорт, последние документы, поиск и добавление сделки нужному должнику; успешно.');
+console.log('DOM: графитовый кабинет, создание заявления, выбор дела, импорт, помощник и конструктор; успешно.');
 dom.window.close();
