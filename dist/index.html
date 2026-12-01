@@ -454,31 +454,25 @@ tr.click{cursor:pointer}
   .rowact{justify-content:flex-start;margin-top:6px}
   .sheets{padding:8px;max-height:none}
 }
-.registry-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:20px 0}.registry-summary>div{padding:20px;background:var(--surface);border:1px solid var(--line);border-radius:12px;display:grid;gap:6px}.registry-summary span{font-size:14px;color:var(--ink-2)}.registry-summary b{font:32px Georgia,serif;color:var(--acc)}.registry-sort{display:flex;align-items:center;gap:10px;font-size:14px;margin:14px 0}.registry-sort select{border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--surface);color:var(--ink)}
 /* Winter office: application chrome only; exported pages retain source formatting. */
 body{font-size:16px}
 body.winter{--bg:#f6f5f0;--surface:#fffefa;--surface-2:#eeeee7;--ink:#1e302b;--ink-2:#4e6059;--ink-3:#67736d;--line:#dedfd5;--line-2:#bfc9bd;--acc:#173f35;--acc-2:#265648;--acc-wash:#e7eee8;--acc-line:#b6cbbc;--beige:#b39b62;--hero:linear-gradient(120deg,#173f35,#284e40);--r:12px;--r-sm:8px}
-.sidebar{position:fixed;left:0;top:0;bottom:0;width:215px;padding:30px 20px;background:var(--acc);color:#fffefa;z-index:4;display:flex;flex-direction:column;gap:20px}
 .brand{font-family:Georgia,serif;font-size:24px;letter-spacing:.14em;text-decoration:none;color:inherit;white-space:nowrap}
 .brand-mark{display:inline-grid;place-items:center;border:1px solid #b39b62;width:34px;height:34px;border-radius:50%;color:#dcc58d;margin-right:6px;font-size:20px}
-.sidebar nav{display:grid;gap:12px;margin-top:20px}.sidebar nav a,.sidebar nav button{display:block;padding:12px;border:0;border-radius:8px;background:#ffffff12;color:inherit;text-decoration:none;text-align:left;cursor:pointer;font:inherit}
-.sidebar-foot{margin-top:auto;font-size:13px;color:#d0dcd4;line-height:1.6}
-body:has(.sidebar){padding-left:215px}.top .in{min-height:72px;gap:14px}.top{position:relative;z-index:3}
+.top .in{min-height:72px;gap:14px}.top{position:relative;z-index:3}
 .winter .hero{background:var(--surface);color:var(--ink);border:1px solid var(--line);box-shadow:var(--shadow)}
 .winter .hero h1{color:var(--acc);font-family:Georgia,serif;font-weight:500}.winter .hero .m,.winter .hero dt{color:var(--ink-2)}.winter .hero dd{color:var(--ink)}
 .winter .hero .btn{background:var(--surface);border-color:var(--line-2);color:var(--acc)}.winter .hero .btn.pri{background:var(--acc);color:#fff}
 .winter .hero::before{display:none}.winter .hero::after{content:'✧';position:absolute;right:18px;bottom:8px;color:#b39b62;font-size:34px;pointer-events:none}
 .hero{position:relative}.btn{min-height:40px;border-radius:8px;font-size:14px}.btn-sm{min-height:36px}.m,.hint,.lb,.linkbtn{font-size:14px}.hint{line-height:1.6}
-.case-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:22px}.case-tile{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:24px;box-shadow:var(--shadow);min-width:0}.case-tile h2{font-size:22px;margin-top:14px;overflow-wrap:anywhere}.case-tile p{margin:8px 0}.eyebrow{font-size:12px;letter-spacing:.12em;color:var(--ink-2);font-weight:600}.tile-bottom{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:24px;font-size:14px}.tile-actions{display:flex;gap:20px;border-top:1px solid var(--line);padding-top:16px;margin-top:18px;flex-wrap:wrap}
 .guide-head{padding:32px 0 22px}.guide-head h1{font-family:Georgia,serif;color:var(--acc);font-size:34px;margin-top:10px}.guide-head p{color:var(--ink-2)}.mode-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0}
 .guide-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0 24px}.guide-steps button{display:flex;align-items:center;gap:10px;text-align:left;border:1px solid var(--line);border-radius:9px;padding:12px;background:var(--surface);color:var(--ink-2);cursor:pointer;font-size:14px;min-height:54px}.guide-steps button span{display:grid;place-items:center;border:1px solid var(--line-2);border-radius:50%;width:26px;height:26px;flex:0 0 26px}.guide-steps .active{background:var(--acc);color:white;border-color:var(--acc)}
 .guide-body .card h2{font-size:24px}.ground-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.ground-option{display:flex;align-items:flex-start;gap:12px;border:1px solid var(--line);border-radius:10px;padding:18px;cursor:pointer}.ground-option:has(input:checked){background:var(--acc-wash);border-color:var(--acc)}.ground-option input{margin-top:6px}.ground-option strong{font-size:15px}.ground-option span{font-size:14px;line-height:1.6}
 .question{padding:22px 0;border-bottom:1px solid var(--line)}.question:last-child{border:0}.question>.f>.lb{font-size:16px;font-weight:600;color:var(--ink)}.proof{margin-top:10px;border-left:3px solid var(--line);padding:8px 14px;background:var(--bg)}.proof summary{cursor:pointer;font-size:14px;color:var(--acc)}.proof[open] summary{margin-bottom:12px}.proof .chk{margin-top:12px}.guide-body .f input,.guide-body .f select,.guide-body .f textarea{max-width:100%}
 .evidence-item{padding:18px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.evidence-item p{margin:8px 0}.review-warning{display:flex;justify-content:space-between;gap:16px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line);font-size:15px}.review-warning .btn{flex-shrink:0}.proposed-text{white-space:pre-wrap;font-size:15px}.guide-footer{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:20px 0 35px}.guide-footer .btn:last-child{background:var(--acc);color:white}.merge-row{border-bottom:1px solid var(--line);padding:12px 0}.merge-row summary{cursor:pointer}.merge-row pre{white-space:pre-wrap;font-family:inherit;font-size:14px;overflow-wrap:anywhere}.modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}.modal .box>.f{margin:12px 0}.build-version{font-size:12px;color:var(--ink-3);text-align:center;margin:24px 0}
-@media(min-width:1500px){.case-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:1050px){.sidebar{width:170px;padding:24px 14px}.brand{font-size:18px}.brand-mark{width:28px;height:28px}.sidebar nav a,.sidebar nav button{font-size:14px}body:has(.sidebar){padding-left:170px}.case-grid{grid-template-columns:1fr}}
-@media(max-width:760px){body:has(.sidebar){padding-left:0}.sidebar{position:relative;width:auto;bottom:auto;padding:16px 20px;flex-direction:row;align-items:center;justify-content:space-between}.sidebar nav{display:flex;margin:0;gap:6px}.sidebar nav a{padding:6px}.sidebar nav button,.sidebar-foot{display:none}.top .in{min-height:60px}.top .path{width:100%}.top .act{margin-left:0}.guide-head h1{font-size:28px}.guide-steps{grid-template-columns:1fr 1fr}.guide-steps button{padding:9px;font-size:13px}.ground-grid{grid-template-columns:1fr}.case-tile{padding:20px}.guide-footer .m{display:none}.review-warning{align-items:flex-start}.review-warning .btn{max-width:100px}.tile-bottom{flex-wrap:wrap}.card{padding:20px}.btn{min-height:44px}.guide-body .form{grid-template-columns:1fr}.guide-body .form .wide{grid-column:auto}}
-@media print{.sidebar,.top,.guide-footer,.build-version{display:none!important}body:has(.sidebar){padding-left:0}}
+
+@media(max-width:760px){.top .in{min-height:60px}.top .path{width:100%}.top .act{margin-left:0}.guide-head h1{font-size:28px}.guide-steps{grid-template-columns:1fr 1fr}.guide-steps button{padding:9px;font-size:13px}.ground-grid{grid-template-columns:1fr}.case-tile{padding:20px}.guide-footer .m{display:none}.review-warning{align-items:flex-start}.review-warning .btn{max-width:100px}.card{padding:20px}.btn{min-height:44px}.guide-body .form{grid-template-columns:1fr}.guide-body .form .wide{grid-column:auto}}
+@media print{.top,.guide-footer,.build-version{display:none!important}}
 
 
 /* Seasonal objects occupy their own space, never the document preview or controls. */
@@ -488,15 +482,43 @@ body:has(.sidebar){padding-left:215px}.top .in{min-height:72px;gap:14px}.top{pos
 .holiday-sprig{position:absolute;left:0;top:-12px;width:270px;height:105px}
 .holiday-sprig-right{left:auto;right:0;transform:scaleX(-1)}
 .holiday-sparkles{position:absolute;width:110px;height:40px;left:calc(50% - 55px);top:20px}
-.holiday-sidebar-tree{display:block;width:100%;max-height:210px;margin-top:auto;margin-bottom:10px}
-.sidebar-foot{margin-top:0}.sidebar{overflow-y:auto}
 .winter .hero::after{display:none}
-@media(max-height:730px) and (min-width:761px){.holiday-sidebar-tree{max-height:135px}}
-@media(max-height:580px) and (min-width:761px){.holiday-sidebar-tree{display:none}.sidebar-foot{margin-top:auto}}
-@media(max-width:760px){.holiday-sidebar-tree{display:none}.holiday-garland{height:58px;margin-bottom:0}.holiday-sprig{width:160px;height:62px;top:-6px}.holiday-sparkles{width:64px;height:24px;left:calc(50% - 32px);top:18px}}
+@media(max-width:760px){.holiday-garland{height:58px;margin-bottom:0}.holiday-sprig{width:160px;height:62px;top:-6px}.holiday-sparkles{width:64px;height:24px;left:calc(50% - 32px);top:18px}}
 @media(max-width:380px){.holiday-sprig{width:135px}.holiday-sparkles{display:none}}
 @media print{.holiday-decor,.holiday-assets{display:none!important}}
 
+/* Home: recent documents, then debtors with their transactions. */
+.top .brand{color:var(--acc);font-size:20px;letter-spacing:.1em}
+.top .path{flex:1;overflow-wrap:anywhere;font-size:13px}
+.top .act{margin-left:auto}.top .act a{text-decoration:none}
+.home-heading{align-items:center;margin-bottom:30px}
+.home-heading h1{font:500 36px/1.15 Georgia,serif;color:var(--acc);letter-spacing:-.02em}
+.recent-work{margin-bottom:36px}.recent-work h2,.cases-heading h2{font-size:20px;font-weight:600;letter-spacing:-.02em;margin:0}
+.recent-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:16px}
+.recent-item{min-width:0;display:flex;flex-direction:column;gap:10px;padding:20px;background:var(--acc-wash);border:1px solid var(--acc-line);border-radius:12px;text-decoration:none;color:var(--ink);transition:border-color .15s}
+.recent-item:hover{border-color:var(--acc)}.recent-item strong{font-size:17px;font-weight:600;overflow-wrap:anywhere}
+.recent-kind{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--ink-2)}
+.recent-deal{font-size:14px;line-height:1.4;overflow-wrap:anywhere}.recent-date{margin-top:auto;padding-top:4px;font-size:12px;color:var(--ink-2)}
+.cases-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;margin-bottom:18px}
+.cases-heading .find{margin:0;max-width:350px;border-radius:8px;min-height:44px}
+.case-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+.case-tile{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.case-heading{padding:24px 24px 20px}.case-heading h3{margin:0 0 8px;font-size:21px;line-height:1.3;overflow-wrap:anywhere}
+.case-heading a{color:var(--ink);text-decoration:none}.case-heading a:hover{text-decoration:underline;text-underline-offset:4px}
+.case-number{font-size:14px;color:var(--ink-2);margin:0 0 5px}
+.case-deals{list-style:none;padding:0;margin:0 24px;border-top:1px solid var(--line)}
+.case-deal{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 0;border-bottom:1px solid var(--line)}
+.case-deal>div{min-width:0}.deal-name{font-size:15px;font-weight:600;text-decoration:none;color:var(--acc);overflow-wrap:anywhere}.deal-name:hover{text-decoration:underline}
+.case-deal p{margin:6px 0 0;font-size:13px;line-height:1.5}.case-deal .btn{flex-shrink:0}
+.case-no-deals{font-size:14px;color:var(--ink-2);padding:22px 0 4px}
+.case-add{padding:18px 24px 22px}.case-add .btn{background:transparent;border-color:var(--acc-line);color:var(--acc)}
+.tile-actions{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;background:var(--surface-2);padding:14px 24px}
+.tile-actions a,.tile-actions .linkbtn{font-size:13px;line-height:1.5;color:var(--ink-2);text-decoration:none;border:0}.tile-actions a:hover,.tile-actions .linkbtn:hover{text-decoration:underline}
+.search-empty{padding:26px 0}.home-empty{display:flex;align-items:center;justify-content:center;gap:36px;padding:44px 28px;background:var(--surface);border:1px solid var(--line);border-radius:14px}.home-empty>div{min-width:0;max-width:500px}.home-empty h2{font:500 27px Georgia,serif;margin:0 0 20px}.home-empty .drop{width:100%;margin-bottom:18px}.holiday-empty-tree{width:140px;height:160px}.home-storage{margin-top:18px;text-align:center}
+.recent-item:focus-visible,.deal-name:focus-visible,.case-heading a:focus-visible{outline:3px solid var(--acc);outline-offset:4px}
+@media(max-width:900px){.case-grid{grid-template-columns:1fr}.recent-grid{gap:10px}.recent-item{padding:16px}}
+@media(max-width:760px){.top .in{gap:12px}.top .brand{font-size:18px}.top .act{margin-left:auto;gap:6px}.top .act .btn{padding:6px 10px;font-size:13px}.top .path{order:3;flex-basis:100%;width:auto}.home-heading{margin-bottom:24px}.home-heading h1{font-size:30px}.recent-grid{grid-template-columns:1fr}.recent-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}.recent-kind{grid-column:1/-1}.recent-item strong,.recent-deal{grid-column:1}.recent-date{grid-column:2;grid-row:2/4;align-self:end;margin:0}.cases-heading .find{max-width:none}.case-tile{padding:0}.case-heading{padding:20px}.case-deals{margin:0 20px}.case-deal{gap:12px}.case-add{padding:16px 20px 20px}.tile-actions{padding:14px 20px}.home-empty{gap:20px;padding:28px 20px}.holiday-empty-tree{width:90px;height:110px}}
+@media(max-width:420px){.top .brand{font-size:16px}.top .brand-mark{width:24px;height:24px;margin-right:3px}.case-deal{align-items:flex-start;flex-wrap:wrap}.case-deal>div{flex-basis:100%}.home-empty{flex-direction:column}.home-heading .reg-act{width:100%}.home-heading .reg-act .btn{flex:1;white-space:normal}}
 </style>
 </head>
 <body class="winter">
@@ -542,14 +564,13 @@ body:has(.sidebar){padding-left:215px}.top .in{min-height:72px;gap:14px}.top{pos
   </defs>
 </svg>
 
-<aside class="sidebar"><a class="brand" href="#/"><span class="brand-mark">✧</span>OSPARIK</a><nav aria-label="Основная навигация"><a href="#/">Мои дела</a><a href="#/blocks">Библиотека</a></nav><svg class="holiday-decor holiday-sidebar-tree" viewBox="0 0 180 200" aria-hidden="true" focusable="false"><use href="#holiday-tree"/></svg><div class="sidebar-foot">Документы и доказательства<br>на вашем устройстве<br><br>Зимний кабинет</div></aside>
-
 <header class="top"><div class="page in">
-  <span class="path" id="path"></span>
-  <span class="act">
+  <a class="brand" href="#/" aria-label="OSPARIK — Мои дела"><span class="brand-mark" aria-hidden="true">✧</span>OSPARIK</a>
+  <nav class="path" id="path" aria-label="Текущий раздел"></nav>
+  <nav class="act" aria-label="Сервис">
+    <a class="btn btn-sm" href="#/blocks">Библиотека</a>
     <button class="btn btn-sm" id="btn-profile">Профиль</button>
-    <button class="btn btn-sm" id="btn-backup">Резервная копия</button>
-  </span>
+  </nav>
 </div></header>
 <div class="holiday-decor holiday-garland" aria-hidden="true">
   <svg class="holiday-sprig" viewBox="0 0 310 120" focusable="false"><use href="#holiday-bough"/></svg>
@@ -558,7 +579,7 @@ body:has(.sidebar){padding-left:215px}.top .in{min-height:72px;gap:14px}.top{pos
 </div>
 
 <main class="page" id="app"></main>
-<footer class="build-version">OSPARIK · версия 2.1.1 · 01.12.2026</footer>
+<footer class="build-version">OSPARIK · версия 2.2.0 · 01.12.2026</footer>
 <div id="modal-root"></div>
 
 <script type="module">/**
@@ -5953,10 +5974,10 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       touch();
-      if (!S.save(db)) note('Не удалось сохранить: хранилище браузера недоступно или переполнено. Выгрузите резервную копию.');
+      if (!S.save(db)) note('Не удалось сохранить: хранилище браузера недоступно или переполнено.');
     }, 200);
   }
-  const saveNow = () => { clearTimeout(saveTimer); touch(); const saved = S.save(db); if (!saved) note('Не удалось сохранить изменения в браузере. Выгрузите резервную копию, прежде чем закрывать страницу.'); return saved; };
+  const saveNow = () => { clearTimeout(saveTimer); touch(); const saved = S.save(db); if (!saved) note('Не удалось сохранить изменения в браузере. Скачайте готовые документы перед закрытием страницы.'); return saved; };
 
   /**
    * Отметка «когда дело трогали в последний раз». Ставится только при работе
@@ -5974,7 +5995,6 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
   let route = { name: 'cases' };
   let tabs = { case: 'req', deal: 'main' };
   let find = '';                              // строка поиска в реестре дел
-  let sort = { by: 'updated', dir: 'desc' };  // сортировка реестра
   let openBlocks = new Set();
 
   function parseHash() {
@@ -6112,63 +6132,63 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     return { deals: c.deals.length, ready: ready, draft: c.deals.length - ready, parties: c.parties.length };
   }
 
-  /**
-   * Главная — реестр дел.
-   *
-   * Это экран, на который возвращаются каждый день, а не витрина. Поэтому
-   * здесь нет ни крупных цифр, ни рассказа о том, как работает приложение:
-   * человек, который его открыл, уже внутри. Есть то, что нужно в работе, —
-   * поиск, сортировка и плотный список, где на экран помещается три десятка
-   * дел, а не четыре.
-   */
+  // Главная: продолжение работы и сделки внутри карточек должников.
   const guideCtx = () => ({db,c:currentCase(),d:currentDeal(),S,D,G,field,esc,attr,go,saveNow,render,note,openModal,closeModal,confirmBox,pickFile,pdfPages,IMP,dealMainTab,dealPartiesTab,dealObjectTab,dealGroundTab,caseReqTab,partyModal,importOkb});
+
+  const hasDocument = st => !!(st.blocks?.length || st.free || st.guide || st.lastOpenedAt);
+  const dealLabel = d => d.title || [S.dealTypeName(d), d.number && '№ ' + d.number, d.date && 'от ' + D.dateShort(d.date)].filter(Boolean).join(' ');
+  const builderLink = (c, d, st) => '#/builder/' + c.id + '/' + d.id + '/' + st.id;
+  const guideLink = (c, d) => '#/guide/' + c.id + '/' + d.id;
+
+  function workForDeal(c, d) {
+    const guide = d.guide || {};
+    const guideStatement = d.statements.find(st => st.id === guide.statementId) || d.statements.find(st => st.guide);
+    const entries = d.statements.filter(hasDocument).map(st => {
+      const opened = st.lastOpenedAt || st.guide?.updatedAt || st.versions?.at(-1)?.createdAt || d.updatedAt || d.createdAt;
+      const viaGuide = st.id === guideStatement?.id && guide.lastOpenedAt > opened;
+      return {c, d, st, at: viaGuide ? guide.lastOpenedAt : opened,
+        href: viaGuide ? guideLink(c, d) : builderLink(c, d, st), name: st.name || S.kindOf(st).name};
+    });
+    if (guide.lastOpenedAt && !guideStatement) {
+      entries.push({c, d, at: guide.lastOpenedAt, href: guideLink(c, d), name: 'Подготовка заявления'});
+    }
+    return entries.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  }
+
+  function recentWork() {
+    const recent = db.cases.flatMap(c => c.deals.flatMap(d => workForDeal(c, d)))
+      .sort((a, b) => String(b.at || '').localeCompare(String(a.at || ''))).slice(0, 3);
+    if (!recent.length) return '';
+    return `<section class="recent-work" aria-labelledby="recent-title">
+      <h2 id="recent-title">Продолжить работу</h2>
+      <div class="recent-grid">${recent.map(({c, d, href, name, at}) => `<a class="recent-item" href="${attr(href)}">
+        <span class="recent-kind">${esc(name)}<span aria-hidden="true">↗</span></span>
+        <strong>${esc(S.partyName(S.debtorOf(c)) || c.number || 'Должник не указан')}</strong>
+        <span class="recent-deal">${esc(dealLabel(d))}</span>
+        <span class="recent-date">${esc(whenShort(at))}</span>
+      </a>`).join('')}</div>
+    </section>`;
+  }
 
   function screenCases() {
     if (!db.cases.length) return casesEmpty();
-
-    const total = db.cases.reduce((a, c) => {
-      const s = caseStats(c);
-      return { deals: a.deals + s.deals, ready: a.ready + s.ready, draft: a.draft + s.draft };
-    }, { deals: 0, ready: 0, draft: 0 });
-
-    const summary = [
-      db.cases.length + ' ' + D.plural(db.cases.length, 'дело', 'дела', 'дел'),
-      total.deals + ' ' + D.plural(total.deals, 'сделка', 'сделки', 'сделок'),
-      total.draft + ' ' + D.plural(total.draft, 'черновик', 'черновика', 'черновиков')
-    ].join(' · ');
-
     return `<div class="reg">
-      <div class="hero">
-      <div class="reg-top">
-        <div>
-          <h1>Мои дела</h1>
-          <p class="m">${esc(summary)}</p>
-        </div>
+      <div class="home-heading reg-top">
+        <h1>Мои дела</h1>
         <div class="reg-act">
           <button class="btn" data-act="import-form">Загрузить печатную форму</button>
           <button class="btn pri" data-act="new-case">+ Новое дело</button>
         </div>
       </div>
-      </div>
-      <div class="registry-summary"><div><span>Всего дел</span><b>${db.cases.length}</b></div><div><span>Черновиков</span><b>${total.draft}</b></div><div><span>Готово</span><b>${total.ready}</b></div></div>
-      <label class="registry-sort">Порядок дел <select id="case-sort">${COLUMNS.map(col=>`<option value="${col.id}" ${sort.by===col.id?'selected':''}>${esc(col.name)}</option>`).join('')}</select></label>
-      <input class="find" id="find" type="search" value="${attr(find)}"
-        placeholder="Номер дела или фамилия должника" autocomplete="off">
-      <div class="reg-body" id="reg-body">${casesTable()}</div>
+      ${recentWork()}
+      <section class="all-cases" aria-labelledby="cases-title">
+        <div class="cases-heading"><h2 id="cases-title">Должники и сделки</h2>
+          <input class="find" id="find" type="search" value="${attr(find)}" aria-label="Поиск дел"
+            placeholder="Номер дела или фамилия должника" autocomplete="off"></div>
+        <div id="reg-body">${casesTable()}</div>
+      </section>
     </div>`;
   }
-
-  /* Столбцы реестра объявлены данными: заголовок, выравнивание и то, по
-     какому значению столбец сортируется. Иначе порядок в шапке и порядок
-     в строке однажды разъедутся. */
-  const COLUMNS = [
-    { id: 'number', name: '№ дела', get: (c) => c.number || '' },
-    { id: 'debtor', name: 'Должник', get: (c) => S.partyName(S.debtorOf(c)) || '' },
-    { id: 'court', name: 'Суд', get: (c) => c.court || '' },
-    { id: 'deals', name: 'Сделок', r: true, get: (c) => caseStats(c).deals },
-    { id: 'ready', name: 'Готово', r: true, get: (c) => caseStats(c).ready },
-    { id: 'updated', name: 'Изменено', r: true, get: (c) => c.updatedAt || c.createdAt || '' }
-  ];
 
   /** Все суды здесь арбитражные — слова «Арбитражный суд» в каждой строке лишние. */
   const shortCourt = (name) => String(name || '').replace(/^Арбитражный\s+суд\s+/i, '');
@@ -6188,37 +6208,49 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     const q = find.trim().toLowerCase();
     const hit = (c) => !q || [c.number, S.partyName(S.debtorOf(c)), c.court]
       .some((v) => String(v || '').toLowerCase().includes(q));
-    const col = D.byId(COLUMNS, sort.by) || COLUMNS[5];
-    const sign = sort.dir === 'asc' ? 1 : -1;
-    return db.cases.filter(hit).slice().sort((a, b) => {
-      const x = col.get(a), y = col.get(b);
-      if (typeof x === 'number' && typeof y === 'number') return (x - y) * sign;
-      return String(x).localeCompare(String(y), 'ru') * sign;
-    });
+    return db.cases.filter(hit).sort((a, b) =>
+      String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
   }
 
   function casesTable() {
     const rows = casesFiltered();
-    if (!rows.length) {
-      return `<p class="hint" style="padding:18px 2px">По запросу «${esc(find)}» ничего не нашлось.</p>`;
-    }
-    return `<div class="case-grid">`+rows.map(c=>{const st=caseStats(c);return `<article class="case-tile"><span class="eyebrow">ДЕЛО · ${esc(whenShort(c.updatedAt))}</span><h2>${esc(S.partyName(S.debtorOf(c))||'Новое дело')}</h2><p>${esc(c.number||'Номер не указан')}</p><p class="m">${esc(shortCourt(c.court)||'Заполните сведения о должнике и суде')}</p><div class="tile-bottom"><span>${st.deals} сделок · ${st.ready} готово</span><button class="btn pri" data-go="#/case/${c.id}">Открыть дело</button></div><div class="tile-actions"><button class="linkbtn" data-act="card-import" data-id="${c.id}">Загрузить форму</button><button class="linkbtn" data-go="#/case/${c.id}">Заполнить вручную</button></div></article>`;}).join('')+`</div>`;
+    if (!rows.length) return `<p class="hint search-empty">По запросу «${esc(find)}» ничего не нашлось.</p>`;
+    return `<div class="case-grid">${rows.map(c => `<article class="case-tile" data-case-id="${attr(c.id)}">
+      <div class="case-heading">
+        <h3><a href="#/case/${attr(c.id)}" data-go="#/case/${attr(c.id)}">${esc(S.partyName(S.debtorOf(c)) || 'Новый должник')}</a></h3>
+        <p class="case-number">${esc(c.number || 'Номер дела не указан')}</p>
+        ${c.court ? `<p class="m">${esc(shortCourt(c.court))}</p>` : ''}
+      </div>
+      <ul class="case-deals">${c.deals.length ? c.deals.map(d => {
+        const work = workForDeal(c, d)[0];
+        const href = work?.href || guideLink(c, d);
+        return `<li class="case-deal">
+          <div><a class="deal-name" href="#/deal/${attr(c.id)}/${attr(d.id)}">${esc(dealLabel(d))}</a>
+            <p class="m">${esc(S.groundNames(d).map(g => g.name).join('; ') || 'Основание ещё не выбрано')}</p></div>
+          <a class="btn btn-sm deal-continue" href="${attr(href)}">${work ? 'Продолжить' : 'Заполнить'}</a>
+        </li>`;
+      }).join('') : '<li class="case-no-deals">Добавьте сделку, чтобы подготовить заявление.</li>'}</ul>
+      <div class="case-add"><button class="btn" data-act="card-new-deal" data-id="${attr(c.id)}">+ Добавить сделку</button></div>
+      <div class="tile-actions">
+        <a href="#/case/${attr(c.id)}">Реквизиты дела</a>
+        <button class="linkbtn" data-act="card-import" data-id="${attr(c.id)}">Загрузить форму</button>
+      </div>
+    </article>`).join('')}</div>`;
   }
 
-  /** Пустой экран показывается ровно один раз — до первого дела. */
   function casesEmpty() {
     return `<div class="reg">
-      <div class="hero">
-      <div class="reg-top"><div><h1>Мои дела</h1>
-        <p class="m">Пока ни одного дела.</p></div><button class="btn pri" data-act="new-case">+ Новое дело</button></div>
-      <button class="drop" data-act="import-form">
-        <b>Загрузите печатную форму</b>
-        <span>Суд, номер дела, должник и управляющий подставятся сами</span>
-      </button>
-      <p class="m" style="margin-top:14px">Дело можно завести и вручную:
-        <button class="linkbtn" data-act="new-case">новое дело</button>.
-        Всё хранится в этом браузере — сервера у приложения нет, реквизиты должников
-        и контрагентов никуда не отправляются, страница работает и без интернета.</p>
+      <div class="home-heading reg-top"><h1>Мои дела</h1>
+        <button class="btn pri" data-act="new-case">+ Новое дело</button></div>
+      <div class="home-empty">
+        <svg class="holiday-decor holiday-empty-tree" viewBox="0 0 180 200" aria-hidden="true" focusable="false"><use href="#holiday-tree"/></svg>
+        <div><h2>Начните с первого дела</h2>
+          <button class="drop" data-act="import-form"><b>Загрузить печатную форму</b>
+            <span>Суд, номер дела, должник и управляющий подставятся сами</span></button>
+          <p class="m">Или <button class="linkbtn" data-act="new-case">заполните реквизиты вручную</button>.</p>
+        </div>
+      </div>
+      <p class="home-storage m">Дела сохраняются в этом браузере на вашем устройстве.</p>
     </div>`;
   }
 
@@ -6285,7 +6317,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
       ${f.signature ? `<p>Факсимиле ФУ этого дела:</p>${F.imageHtml(f.signature)}
         <button class="btn btn-sm" data-act="remove-facsimile">Не использовать подпись</button>` :
         `<p class="hint">${hasOldSignature ? 'ФУ изменился — прежняя подпись отключена. Загрузите форму текущего ФУ.' : 'Факсимильная подпись не выбрана.'}</p>`}
-      <p class="hint">Для смены оформления или подписи загрузите новую печатную форму. Данные остаются в этом браузере и входят в резервную копию.</p></div>`;
+      <p class="hint">Для смены оформления или подписи загрузите новую печатную форму. Данные остаются в этом браузере.</p></div>`;
   }
 
   function caseReqTab(c, debtor) {
@@ -7340,40 +7372,6 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
       <div class="foot"><button class="btn pri" data-act="modal-close">Готово</button></div>`);
   }
 
-  function backupModal() {
-    openModal(`<h3>Резервная копия</h3>
-      <p class="lead">Все дела хранятся только в этом браузере. Выгрузите файл, чтобы перенести их
-        на другой компьютер или сохранить перед чисткой кэша.</p>
-      <div class="foot">
-        <button class="btn left" id="backup-import">Загрузить из файла</button>
-        <button class="btn" data-act="modal-close">Закрыть</button>
-        <button class="btn pri" id="backup-export">Выгрузить всё</button>
-      </div>
-      <input type="file" id="backup-file" accept="application/json,.json" hidden>`, (root, close) => {
-      $('#backup-export', root).addEventListener('click', () => {
-        const bytes = new TextEncoder().encode(JSON.stringify(db, null, 2));
-        X.download(bytes, 'Заявления — резервная копия.json', 'application/json');
-      });
-      $('#backup-import', root).addEventListener('click', () => $('#backup-file', root).click());
-      $('#backup-file', root).addEventListener('change', async (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
-        try {
-          const data = JSON.parse(await file.text());
-          if (!data || !Array.isArray(data.cases)) throw new Error('это не резервная копия конструктора');
-          db = S.migrate(data);
-          saveNow();
-          close();
-          go('#/');
-          render();
-        } catch (err) {
-          close();
-          note('Не удалось прочитать файл: ' + (err && err.message ? err.message : err));
-        }
-      });
-    });
-  }
-
   /** Пикер переменных (§24): вставляет {{ИМЯ}} в позицию каретки. */
   function varsModal(textarea) {
     openModal('<h3>Вставить переменную</h3><p class="lead">Значение подставится при сборке документа.</p>' +
@@ -7596,11 +7594,12 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     if (route.name === 'cases') render(); else go('#/');
   }
 
-  function newDeal() {
-    const c = currentCase();
+  function newDeal(caseId) {
+    const c = caseId ? db.cases.find(c => c.id === caseId) : currentCase();
     if (!c) return;
     const d = S.newDeal();
     c.deals.push(d);
+    c.updatedAt = new Date().toISOString();
     saveNow();
     // Первый вопрос по новой сделке — по какому пункту её оспаривать.
     tabs.deal = 'ground';
@@ -8126,7 +8125,6 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
 
   document.addEventListener('change', (e) => {
     const el = e.target;
-    if(el.id==='case-sort'){sort={by:el.value,dir:'desc'};refreshRegistry();return;}
     if (route.name === 'guide' && currentDeal() && GU.change(el, guideCtx())) return;
 
     if (el.dataset.arr) {
@@ -8196,17 +8194,6 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     const nav = e.target.closest('[data-go]');
     if (nav) { go(nav.dataset.go); return; }
 
-    const col = e.target.closest('[data-sort]');
-    if (col) {
-      const by = col.dataset.sort;
-      // Повторный клик по тому же столбцу переворачивает порядок. Новый
-      // столбец начинается с убывания: свежее и крупное сверху — то, что
-      // ищут в реестре чаще всего.
-      sort = sort.by === by ? { by: by, dir: sort.dir === 'asc' ? 'desc' : 'asc' } : { by: by, dir: 'desc' };
-      refreshRegistry();
-      return;
-    }
-
     const tab = e.target.closest('[data-tab]');
     if (tab) {
       const [screen, id] = tab.dataset.tab.split(':');
@@ -8222,6 +8209,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     const c = currentCase(), d = currentDeal();
 
     switch (act) {
+      case 'card-new-deal': newDeal(id); break;
       case 'card-import': { const target=db.cases.find(x=>x.id===id); if(target) importPrintForm(target); break; }
       case 'modal-close': closeModal(); break;
       case 'new-case': newCase(); break;
@@ -8491,14 +8479,19 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
   /* ---------- шапка и маршрут ---------- */
 
   $('#btn-profile').addEventListener('click', profileModal);
-  $('#btn-backup').addEventListener('click', backupModal);
 
-  addEventListener('hashchange', () => { route = parseHash(); render(); });
+  function openRoute() {
+    route = parseHash();
+    const d = currentDeal();
+    if (d && route.name === 'builder') currentDoc().lastOpenedAt = new Date().toISOString();
+    if (d && route.name === 'guide') d.guide.lastOpenedAt = new Date().toISOString();
+    render();
+  }
+  addEventListener('hashchange', openRoute);
   addEventListener('resize', () => { if ($('#sheets')) fitSheets(document); });
   addEventListener('beforeunload', saveNow);
 
-  route = parseHash();
-  render();
+  openRoute();
 })();
 </script>
 </body>

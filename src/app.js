@@ -39,10 +39,10 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       touch();
-      if (!S.save(db)) note('Не удалось сохранить: хранилище браузера недоступно или переполнено. Выгрузите резервную копию.');
+      if (!S.save(db)) note('Не удалось сохранить: хранилище браузера недоступно или переполнено.');
     }, 200);
   }
-  const saveNow = () => { clearTimeout(saveTimer); touch(); const saved = S.save(db); if (!saved) note('Не удалось сохранить изменения в браузере. Выгрузите резервную копию, прежде чем закрывать страницу.'); return saved; };
+  const saveNow = () => { clearTimeout(saveTimer); touch(); const saved = S.save(db); if (!saved) note('Не удалось сохранить изменения в браузере. Скачайте готовые документы перед закрытием страницы.'); return saved; };
 
   /**
    * Отметка «когда дело трогали в последний раз». Ставится только при работе
@@ -60,7 +60,6 @@
   let route = { name: 'cases' };
   let tabs = { case: 'req', deal: 'main' };
   let find = '';                              // строка поиска в реестре дел
-  let sort = { by: 'updated', dir: 'desc' };  // сортировка реестра
   let openBlocks = new Set();
 
   function parseHash() {
@@ -198,63 +197,63 @@
     return { deals: c.deals.length, ready: ready, draft: c.deals.length - ready, parties: c.parties.length };
   }
 
-  /**
-   * Главная — реестр дел.
-   *
-   * Это экран, на который возвращаются каждый день, а не витрина. Поэтому
-   * здесь нет ни крупных цифр, ни рассказа о том, как работает приложение:
-   * человек, который его открыл, уже внутри. Есть то, что нужно в работе, —
-   * поиск, сортировка и плотный список, где на экран помещается три десятка
-   * дел, а не четыре.
-   */
+  // Главная: продолжение работы и сделки внутри карточек должников.
   const guideCtx = () => ({db,c:currentCase(),d:currentDeal(),S,D,G,field,esc,attr,go,saveNow,render,note,openModal,closeModal,confirmBox,pickFile,pdfPages,IMP,dealMainTab,dealPartiesTab,dealObjectTab,dealGroundTab,caseReqTab,partyModal,importOkb});
+
+  const hasDocument = st => !!(st.blocks?.length || st.free || st.guide || st.lastOpenedAt);
+  const dealLabel = d => d.title || [S.dealTypeName(d), d.number && '№ ' + d.number, d.date && 'от ' + D.dateShort(d.date)].filter(Boolean).join(' ');
+  const builderLink = (c, d, st) => '#/builder/' + c.id + '/' + d.id + '/' + st.id;
+  const guideLink = (c, d) => '#/guide/' + c.id + '/' + d.id;
+
+  function workForDeal(c, d) {
+    const guide = d.guide || {};
+    const guideStatement = d.statements.find(st => st.id === guide.statementId) || d.statements.find(st => st.guide);
+    const entries = d.statements.filter(hasDocument).map(st => {
+      const opened = st.lastOpenedAt || st.guide?.updatedAt || st.versions?.at(-1)?.createdAt || d.updatedAt || d.createdAt;
+      const viaGuide = st.id === guideStatement?.id && guide.lastOpenedAt > opened;
+      return {c, d, st, at: viaGuide ? guide.lastOpenedAt : opened,
+        href: viaGuide ? guideLink(c, d) : builderLink(c, d, st), name: st.name || S.kindOf(st).name};
+    });
+    if (guide.lastOpenedAt && !guideStatement) {
+      entries.push({c, d, at: guide.lastOpenedAt, href: guideLink(c, d), name: 'Подготовка заявления'});
+    }
+    return entries.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  }
+
+  function recentWork() {
+    const recent = db.cases.flatMap(c => c.deals.flatMap(d => workForDeal(c, d)))
+      .sort((a, b) => String(b.at || '').localeCompare(String(a.at || ''))).slice(0, 3);
+    if (!recent.length) return '';
+    return `<section class="recent-work" aria-labelledby="recent-title">
+      <h2 id="recent-title">Продолжить работу</h2>
+      <div class="recent-grid">${recent.map(({c, d, href, name, at}) => `<a class="recent-item" href="${attr(href)}">
+        <span class="recent-kind">${esc(name)}<span aria-hidden="true">↗</span></span>
+        <strong>${esc(S.partyName(S.debtorOf(c)) || c.number || 'Должник не указан')}</strong>
+        <span class="recent-deal">${esc(dealLabel(d))}</span>
+        <span class="recent-date">${esc(whenShort(at))}</span>
+      </a>`).join('')}</div>
+    </section>`;
+  }
 
   function screenCases() {
     if (!db.cases.length) return casesEmpty();
-
-    const total = db.cases.reduce((a, c) => {
-      const s = caseStats(c);
-      return { deals: a.deals + s.deals, ready: a.ready + s.ready, draft: a.draft + s.draft };
-    }, { deals: 0, ready: 0, draft: 0 });
-
-    const summary = [
-      db.cases.length + ' ' + D.plural(db.cases.length, 'дело', 'дела', 'дел'),
-      total.deals + ' ' + D.plural(total.deals, 'сделка', 'сделки', 'сделок'),
-      total.draft + ' ' + D.plural(total.draft, 'черновик', 'черновика', 'черновиков')
-    ].join(' · ');
-
     return `<div class="reg">
-      <div class="hero">
-      <div class="reg-top">
-        <div>
-          <h1>Мои дела</h1>
-          <p class="m">${esc(summary)}</p>
-        </div>
+      <div class="home-heading reg-top">
+        <h1>Мои дела</h1>
         <div class="reg-act">
           <button class="btn" data-act="import-form">Загрузить печатную форму</button>
           <button class="btn pri" data-act="new-case">+ Новое дело</button>
         </div>
       </div>
-      </div>
-      <div class="registry-summary"><div><span>Всего дел</span><b>${db.cases.length}</b></div><div><span>Черновиков</span><b>${total.draft}</b></div><div><span>Готово</span><b>${total.ready}</b></div></div>
-      <label class="registry-sort">Порядок дел <select id="case-sort">${COLUMNS.map(col=>`<option value="${col.id}" ${sort.by===col.id?'selected':''}>${esc(col.name)}</option>`).join('')}</select></label>
-      <input class="find" id="find" type="search" value="${attr(find)}"
-        placeholder="Номер дела или фамилия должника" autocomplete="off">
-      <div class="reg-body" id="reg-body">${casesTable()}</div>
+      ${recentWork()}
+      <section class="all-cases" aria-labelledby="cases-title">
+        <div class="cases-heading"><h2 id="cases-title">Должники и сделки</h2>
+          <input class="find" id="find" type="search" value="${attr(find)}" aria-label="Поиск дел"
+            placeholder="Номер дела или фамилия должника" autocomplete="off"></div>
+        <div id="reg-body">${casesTable()}</div>
+      </section>
     </div>`;
   }
-
-  /* Столбцы реестра объявлены данными: заголовок, выравнивание и то, по
-     какому значению столбец сортируется. Иначе порядок в шапке и порядок
-     в строке однажды разъедутся. */
-  const COLUMNS = [
-    { id: 'number', name: '№ дела', get: (c) => c.number || '' },
-    { id: 'debtor', name: 'Должник', get: (c) => S.partyName(S.debtorOf(c)) || '' },
-    { id: 'court', name: 'Суд', get: (c) => c.court || '' },
-    { id: 'deals', name: 'Сделок', r: true, get: (c) => caseStats(c).deals },
-    { id: 'ready', name: 'Готово', r: true, get: (c) => caseStats(c).ready },
-    { id: 'updated', name: 'Изменено', r: true, get: (c) => c.updatedAt || c.createdAt || '' }
-  ];
 
   /** Все суды здесь арбитражные — слова «Арбитражный суд» в каждой строке лишние. */
   const shortCourt = (name) => String(name || '').replace(/^Арбитражный\s+суд\s+/i, '');
@@ -274,37 +273,49 @@
     const q = find.trim().toLowerCase();
     const hit = (c) => !q || [c.number, S.partyName(S.debtorOf(c)), c.court]
       .some((v) => String(v || '').toLowerCase().includes(q));
-    const col = D.byId(COLUMNS, sort.by) || COLUMNS[5];
-    const sign = sort.dir === 'asc' ? 1 : -1;
-    return db.cases.filter(hit).slice().sort((a, b) => {
-      const x = col.get(a), y = col.get(b);
-      if (typeof x === 'number' && typeof y === 'number') return (x - y) * sign;
-      return String(x).localeCompare(String(y), 'ru') * sign;
-    });
+    return db.cases.filter(hit).sort((a, b) =>
+      String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
   }
 
   function casesTable() {
     const rows = casesFiltered();
-    if (!rows.length) {
-      return `<p class="hint" style="padding:18px 2px">По запросу «${esc(find)}» ничего не нашлось.</p>`;
-    }
-    return `<div class="case-grid">`+rows.map(c=>{const st=caseStats(c);return `<article class="case-tile"><span class="eyebrow">ДЕЛО · ${esc(whenShort(c.updatedAt))}</span><h2>${esc(S.partyName(S.debtorOf(c))||'Новое дело')}</h2><p>${esc(c.number||'Номер не указан')}</p><p class="m">${esc(shortCourt(c.court)||'Заполните сведения о должнике и суде')}</p><div class="tile-bottom"><span>${st.deals} сделок · ${st.ready} готово</span><button class="btn pri" data-go="#/case/${c.id}">Открыть дело</button></div><div class="tile-actions"><button class="linkbtn" data-act="card-import" data-id="${c.id}">Загрузить форму</button><button class="linkbtn" data-go="#/case/${c.id}">Заполнить вручную</button></div></article>`;}).join('')+`</div>`;
+    if (!rows.length) return `<p class="hint search-empty">По запросу «${esc(find)}» ничего не нашлось.</p>`;
+    return `<div class="case-grid">${rows.map(c => `<article class="case-tile" data-case-id="${attr(c.id)}">
+      <div class="case-heading">
+        <h3><a href="#/case/${attr(c.id)}" data-go="#/case/${attr(c.id)}">${esc(S.partyName(S.debtorOf(c)) || 'Новый должник')}</a></h3>
+        <p class="case-number">${esc(c.number || 'Номер дела не указан')}</p>
+        ${c.court ? `<p class="m">${esc(shortCourt(c.court))}</p>` : ''}
+      </div>
+      <ul class="case-deals">${c.deals.length ? c.deals.map(d => {
+        const work = workForDeal(c, d)[0];
+        const href = work?.href || guideLink(c, d);
+        return `<li class="case-deal">
+          <div><a class="deal-name" href="#/deal/${attr(c.id)}/${attr(d.id)}">${esc(dealLabel(d))}</a>
+            <p class="m">${esc(S.groundNames(d).map(g => g.name).join('; ') || 'Основание ещё не выбрано')}</p></div>
+          <a class="btn btn-sm deal-continue" href="${attr(href)}">${work ? 'Продолжить' : 'Заполнить'}</a>
+        </li>`;
+      }).join('') : '<li class="case-no-deals">Добавьте сделку, чтобы подготовить заявление.</li>'}</ul>
+      <div class="case-add"><button class="btn" data-act="card-new-deal" data-id="${attr(c.id)}">+ Добавить сделку</button></div>
+      <div class="tile-actions">
+        <a href="#/case/${attr(c.id)}">Реквизиты дела</a>
+        <button class="linkbtn" data-act="card-import" data-id="${attr(c.id)}">Загрузить форму</button>
+      </div>
+    </article>`).join('')}</div>`;
   }
 
-  /** Пустой экран показывается ровно один раз — до первого дела. */
   function casesEmpty() {
     return `<div class="reg">
-      <div class="hero">
-      <div class="reg-top"><div><h1>Мои дела</h1>
-        <p class="m">Пока ни одного дела.</p></div><button class="btn pri" data-act="new-case">+ Новое дело</button></div>
-      <button class="drop" data-act="import-form">
-        <b>Загрузите печатную форму</b>
-        <span>Суд, номер дела, должник и управляющий подставятся сами</span>
-      </button>
-      <p class="m" style="margin-top:14px">Дело можно завести и вручную:
-        <button class="linkbtn" data-act="new-case">новое дело</button>.
-        Всё хранится в этом браузере — сервера у приложения нет, реквизиты должников
-        и контрагентов никуда не отправляются, страница работает и без интернета.</p>
+      <div class="home-heading reg-top"><h1>Мои дела</h1>
+        <button class="btn pri" data-act="new-case">+ Новое дело</button></div>
+      <div class="home-empty">
+        <svg class="holiday-decor holiday-empty-tree" viewBox="0 0 180 200" aria-hidden="true" focusable="false"><use href="#holiday-tree"/></svg>
+        <div><h2>Начните с первого дела</h2>
+          <button class="drop" data-act="import-form"><b>Загрузить печатную форму</b>
+            <span>Суд, номер дела, должник и управляющий подставятся сами</span></button>
+          <p class="m">Или <button class="linkbtn" data-act="new-case">заполните реквизиты вручную</button>.</p>
+        </div>
+      </div>
+      <p class="home-storage m">Дела сохраняются в этом браузере на вашем устройстве.</p>
     </div>`;
   }
 
@@ -371,7 +382,7 @@
       ${f.signature ? `<p>Факсимиле ФУ этого дела:</p>${F.imageHtml(f.signature)}
         <button class="btn btn-sm" data-act="remove-facsimile">Не использовать подпись</button>` :
         `<p class="hint">${hasOldSignature ? 'ФУ изменился — прежняя подпись отключена. Загрузите форму текущего ФУ.' : 'Факсимильная подпись не выбрана.'}</p>`}
-      <p class="hint">Для смены оформления или подписи загрузите новую печатную форму. Данные остаются в этом браузере и входят в резервную копию.</p></div>`;
+      <p class="hint">Для смены оформления или подписи загрузите новую печатную форму. Данные остаются в этом браузере.</p></div>`;
   }
 
   function caseReqTab(c, debtor) {
@@ -1426,40 +1437,6 @@
       <div class="foot"><button class="btn pri" data-act="modal-close">Готово</button></div>`);
   }
 
-  function backupModal() {
-    openModal(`<h3>Резервная копия</h3>
-      <p class="lead">Все дела хранятся только в этом браузере. Выгрузите файл, чтобы перенести их
-        на другой компьютер или сохранить перед чисткой кэша.</p>
-      <div class="foot">
-        <button class="btn left" id="backup-import">Загрузить из файла</button>
-        <button class="btn" data-act="modal-close">Закрыть</button>
-        <button class="btn pri" id="backup-export">Выгрузить всё</button>
-      </div>
-      <input type="file" id="backup-file" accept="application/json,.json" hidden>`, (root, close) => {
-      $('#backup-export', root).addEventListener('click', () => {
-        const bytes = new TextEncoder().encode(JSON.stringify(db, null, 2));
-        X.download(bytes, 'Заявления — резервная копия.json', 'application/json');
-      });
-      $('#backup-import', root).addEventListener('click', () => $('#backup-file', root).click());
-      $('#backup-file', root).addEventListener('change', async (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
-        try {
-          const data = JSON.parse(await file.text());
-          if (!data || !Array.isArray(data.cases)) throw new Error('это не резервная копия конструктора');
-          db = S.migrate(data);
-          saveNow();
-          close();
-          go('#/');
-          render();
-        } catch (err) {
-          close();
-          note('Не удалось прочитать файл: ' + (err && err.message ? err.message : err));
-        }
-      });
-    });
-  }
-
   /** Пикер переменных (§24): вставляет {{ИМЯ}} в позицию каретки. */
   function varsModal(textarea) {
     openModal('<h3>Вставить переменную</h3><p class="lead">Значение подставится при сборке документа.</p>' +
@@ -1682,11 +1659,12 @@
     if (route.name === 'cases') render(); else go('#/');
   }
 
-  function newDeal() {
-    const c = currentCase();
+  function newDeal(caseId) {
+    const c = caseId ? db.cases.find(c => c.id === caseId) : currentCase();
     if (!c) return;
     const d = S.newDeal();
     c.deals.push(d);
+    c.updatedAt = new Date().toISOString();
     saveNow();
     // Первый вопрос по новой сделке — по какому пункту её оспаривать.
     tabs.deal = 'ground';
@@ -2212,7 +2190,6 @@
 
   document.addEventListener('change', (e) => {
     const el = e.target;
-    if(el.id==='case-sort'){sort={by:el.value,dir:'desc'};refreshRegistry();return;}
     if (route.name === 'guide' && currentDeal() && GU.change(el, guideCtx())) return;
 
     if (el.dataset.arr) {
@@ -2282,17 +2259,6 @@
     const nav = e.target.closest('[data-go]');
     if (nav) { go(nav.dataset.go); return; }
 
-    const col = e.target.closest('[data-sort]');
-    if (col) {
-      const by = col.dataset.sort;
-      // Повторный клик по тому же столбцу переворачивает порядок. Новый
-      // столбец начинается с убывания: свежее и крупное сверху — то, что
-      // ищут в реестре чаще всего.
-      sort = sort.by === by ? { by: by, dir: sort.dir === 'asc' ? 'desc' : 'asc' } : { by: by, dir: 'desc' };
-      refreshRegistry();
-      return;
-    }
-
     const tab = e.target.closest('[data-tab]');
     if (tab) {
       const [screen, id] = tab.dataset.tab.split(':');
@@ -2308,6 +2274,7 @@
     const c = currentCase(), d = currentDeal();
 
     switch (act) {
+      case 'card-new-deal': newDeal(id); break;
       case 'card-import': { const target=db.cases.find(x=>x.id===id); if(target) importPrintForm(target); break; }
       case 'modal-close': closeModal(); break;
       case 'new-case': newCase(); break;
@@ -2577,12 +2544,17 @@
   /* ---------- шапка и маршрут ---------- */
 
   $('#btn-profile').addEventListener('click', profileModal);
-  $('#btn-backup').addEventListener('click', backupModal);
 
-  addEventListener('hashchange', () => { route = parseHash(); render(); });
+  function openRoute() {
+    route = parseHash();
+    const d = currentDeal();
+    if (d && route.name === 'builder') currentDoc().lastOpenedAt = new Date().toISOString();
+    if (d && route.name === 'guide') d.guide.lastOpenedAt = new Date().toISOString();
+    render();
+  }
+  addEventListener('hashchange', openRoute);
   addEventListener('resize', () => { if ($('#sheets')) fitSheets(document); });
   addEventListener('beforeunload', saveNow);
 
-  route = parseHash();
-  render();
+  openRoute();
 })();
