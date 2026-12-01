@@ -115,14 +115,18 @@
   };
 
   function setPath(path, value) {
-    const match = /^deal\.guide\.(?:answers|proofs)\.([^.]+)$/.exec(path);
-    if (match && currentDeal() && getPath(path) !== value) {
-      G.ensure(currentDeal()).confirmed[match[1]] = false;
-      const check = document.querySelector('[data-bind="deal.guide.confirmed.'+match[1]+'"]');
-      if (check) check.checked = false;
-    }
     const r = resolve(path);
     if (r) r.obj[r.key] = value;
+    const match = /^deal\.guide\.(?:answers|proofs)\.([^.]+)$/.exec(path);
+    if (match && currentDeal()) {
+      const w = G.ensure(currentDeal());
+      w.confirmed[match[1]] = !!String(w.proofs[match[1]] || '').trim();
+    }
+    if (path === 'deal.valuation.decision' && currentDeal()) {
+      const w = G.ensure(currentDeal());
+      w.proofs.valuation = value;
+      w.confirmed.valuation = !!String(value || '').trim();
+    }
   }
 
   /** «8 400 000,55» и «8400000.55» — одно и то же число. */

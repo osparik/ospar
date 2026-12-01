@@ -127,7 +127,7 @@
         decision: '',        // реквизиты решения об оценке
         note: ''
       },
-      guide: { step: 0, answers: {}, proofs: {}, confirmed: {}, evidence: [], creditorIds: [], creditorFormat: 'table', dateBasis: 'date', statementId: '' },
+      guide: { step: 0, extras: {}, answers: {}, proofs: {}, confirmed: {}, evidence: [], creditorIds: [], creditorFormat: 'table', dateBasis: 'date', statementId: '' },
       grounds: [],          // по каким пунктам оспариваем — выбирается первым шагом
       flags: {
         unequal: false, harm: false, affiliation: false, preference: false,
