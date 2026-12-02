@@ -128,12 +128,23 @@
 
   const ALIGN = { justify: 'both', center: 'center', right: 'right', left: 'left' };
 
+  function signatureParts(p){const parts=String(p.text||'').split('\t');return /^(sign|.*signature)$/.test(p.blockId||'')&&parts.length===3&&/_{3,}/.test(parts[1])?parts:null;}
+  function signatureXml(p,format){
+    const parts=signatureParts(p),page=format?format.page:PAGE,width=page.w-page.left-page.right,side=Math.floor(width*.4),widths=[side,width-2*side,side];
+    const F=globalThis.ZFormat,image=F?.fitSignature(F.signatureFor(p,format),widths[1]*635);
+    const cells=parts.map((text,i)=>{const cell={...p,text,align:['left','center','right'][i],signatureCell:true};
+      const paragraph=globalThis.ZFormat?formattedParagraph(cell,format,i===1?image:null):paragraphXml(cell,null);
+      return `<w:tc><w:tcPr><w:tcW w:w="${widths[i]}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>${paragraph}</w:tc>`;}).join('');
+    const borders=['top','left','bottom','right','insideH','insideV'].map(k=>`<w:${k} w:val="nil"/>`).join('');
+    return `<w:tbl><w:tblPr><w:tblW w:w="${width}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>${borders}</w:tblBorders><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr>${cells}</w:tr></w:tbl>`;
+  }
   function paragraphXml(p, format) {
+    if(signatureParts(p))return signatureXml(p,format);
     if (format) return formattedParagraph(p, format);
     const jc = ALIGN[p.align] || 'both';
     // Красная строка нужна только в связном тексте: в шапке, заголовке
     // и подписи она разъезжается.
-    const indent = jc === 'both' || jc === 'left' ? `<w:ind w:firstLine="${INDENT}"/>` : '';
+    const indent = !p.signatureCell && (jc === 'both' || jc === 'left') ? `<w:ind w:firstLine="${INDENT}"/>` : '';
     const pPr = `<w:pPr><w:spacing w:after="0" w:line="${LINE}" w:lineRule="auto"/>` +
       `<w:jc w:val="${jc}"/>${indent}</w:pPr>`;
 
@@ -157,7 +168,7 @@
       `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>` +
       `</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
   }
-  function formattedParagraph(p, format) {
+  function formattedParagraph(p, format, signatureImage) {
     const F = globalThis.ZFormat, s = F.style(p, format);
     const indent = s.firstLine < 0 ? `w:hanging="${-s.firstLine}"` : `w:firstLine="${s.firstLine}"`;
     const pPr = `<w:pPr><w:spacing w:before="${s.before}" w:after="${s.after}" w:line="${s.line}" w:lineRule="${s.lineRule}"/>` +
@@ -166,7 +177,7 @@
       `<w:sz w:val="${Math.round(s.size*2)}"/><w:szCs w:val="${Math.round(s.size*2)}"/>` +
       (s.bold ? '<w:b/>' : '') + (s.italic ? '<w:i/>' : '') + (s.underline ? '<w:u w:val="single"/>' : '') + '</w:rPr>';
     const run = text => String(text).split('\t').map((t,i)=>(i?'<w:r><w:tab/></w:r>':'') + `<w:r>${rPr}<w:t xml:space="preserve">${esc(t)}</w:t></w:r>`).join('');
-    const image = F.signatureFor(p, format);
+    const image = signatureImage===undefined?F.signatureFor(p, format):signatureImage;
     let runs = run(p.text);
     if (image) {
       const match = /_{3,}/.exec(p.text);
@@ -367,7 +378,7 @@
     if (item.type === 'p') {
       return item.p.note
         ? `<p class="dnote">${esc(item.p.text)}</p>`
-        : format ? globalThis.ZFormat.paragraphHtml(item.p, format, esc(item.p.text)) : paraHtml(item.p, item.i);
+        : globalThis.ZFormat ? globalThis.ZFormat.paragraphHtml(item.p, format, esc(item.p.text)) : paraHtml(item.p, item.i);
     }
     const t = item.table;
     return '<table class="dt"' + tableStyle(format) + '><thead><tr>' +

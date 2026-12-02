@@ -199,6 +199,7 @@
     return 'body';
   }
   function style(p, f) {
+    if(p.signatureCell){const s=style({...p,signatureCell:false},f);return {...s,align:p.align||'left',firstLine:0,left:0,right:0};}
     const imported = normalize(f);
     if (!imported) return Object.assign({},BASE,{align:p.align||'justify',bold:!!p.bold,firstLine:['right','center'].includes(p.align)?0:BASE.firstLine});
     const r = role(p), s = Object.assign({},imported.roles[r]);
@@ -212,13 +213,16 @@
     const s = style(p,f);
     return `font-family:'${s.font}';font-size:${s.size}pt;font-weight:${s.bold?700:400};font-style:${s.italic?'italic':'normal'};text-decoration:${s.underline?'underline':'none'};text-align:${s.align};line-height:${s.lineRule==='auto'?s.line/240:s.line/20+'pt'};margin:${s.before/20}pt ${s.right/20}pt ${s.after/20}pt ${s.left/20}pt;text-indent:${s.firstLine/20}pt;`;
   }
+  function signatureParts(p){const parts=String(p.text||'').split('\t');return role(p)==='signature'&&parts.length===3&&/_{3,}/.test(parts[1])?parts:null;}
   function signatureFor(p, f) { return role(p)==='signature' && /_{3,}/.test(p.text || '') && f && f.signatureOwner && ownerKey(p.text).includes(ownerKey(f.signatureOwner)) ? cleanImage(f.signature) : null; }
+  function fitSignature(image,maxWidth){const s=cleanImage(image);if(!s||s.width<=maxWidth)return s;return {...s,width:Math.floor(maxWidth),height:Math.round(s.height*maxWidth/s.width)};}
   function imageHtml(s) {
     s = cleanImage(s); if (!s) return '';
     return `<img alt="Факсимильная подпись" src="${s.dataUrl}" style="width:${s.width/12700}pt;height:${s.height/12700}pt;max-width:100%;object-fit:contain;vertical-align:middle" contenteditable="false">`;
   }
   function paragraphHtml(p,f,text) {
-    const sig = signatureFor(p,f);
+    const sig = signatureFor(p,f),parts=signatureParts(p);
+    if(parts){const html=String(text).split('\t'),page=normalize(f)?.page||PAGE,fitted=fitSignature(sig,(page.w-page.left-page.right)*.2*635);return `<p class="signature-row left" style="${esc(css({...p,signatureCell:true,align:'left'},f))}display:grid;grid-template-columns:40% 20% 40%;align-items:center;break-inside:avoid"><span data-signature-part="role" style="text-align:left;overflow-wrap:anywhere;padding-right:6pt">${html[0]}</span><span data-signature-part="image" style="text-align:center">${fitted?imageHtml(fitted):html[1]}</span><span data-signature-part="name" style="text-align:right;overflow-wrap:anywhere;padding-left:6pt">${html[2]}</span></p>`;}
     const value = sig ? text.replace(/_{3,}/,imageHtml(sig)) : text;
     const effective = style(p, f);
     return `<p class="${effective.align}${effective.bold?' b':''}" style="${esc(css(p,f))}">${value||'&nbsp;'}</p>`;
@@ -244,5 +248,5 @@
       ${imported.warnings.map(w=>`<p>${esc(w)}</p>`).join('')}
       <p>Изображение сохраняется только в этом деле, в вашем браузере. При смене ФУ подпись отключается.</p>`;
   }
-  globalThis.ZFormat = {importHtml,read,normalize,presentation,attach,style,css,role,signatureFor,imageHtml,paragraphHtml,pageCss,cleanImage,esc};
+  globalThis.ZFormat = {importHtml,read,normalize,presentation,attach,style,css,role,signatureFor,signatureParts,fitSignature,imageHtml,paragraphHtml,pageCss,cleanImage,esc};
 })();

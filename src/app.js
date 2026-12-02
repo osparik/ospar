@@ -118,7 +118,10 @@
   function setPath(path, value) {
     const r = resolve(path);
     if (r && path==='deal.guide.answers.relation' && r.obj[r.key]!==value && currentDeal()) {
-      const w=G.ensure(currentDeal());w.answers.interested='';w.confirmed.relationFacts=false;
+      const w=G.ensure(currentDeal()),old=r.obj[r.key];
+      w.relationDrafts=w.relationDrafts||{};
+      if(old)w.relationDrafts[old]={facts:w.answers.relationFacts||'',proof:w.proofs.relationFacts||'',interested:w.answers.interested||'',confirmed:!!w.confirmed.relationFacts};
+      const saved=w.relationDrafts[value]||{};w.answers.relationFacts=saved.facts||'';w.proofs.relationFacts=saved.proof||'';w.answers.interested=saved.interested||'';w.confirmed.relationFacts=!!saved.confirmed;
     }
     if (r) r.obj[r.key] = value;
     const match = /^deal\.guide\.(?:answers|proofs)\.([^.]+)$/.exec(path);
@@ -1180,7 +1183,7 @@
       const align = ['center', 'right', 'left'].find((a) => cls.split(/\s+/).includes(a)) || '';
       out.push({
         kind: 'p',
-        text: (copy.textContent || '').replace(/\u00A0/g, ' ').replace(/\n+$/, ''),
+        text: (copy.classList.contains('signature-row')?[...copy.querySelectorAll('[data-signature-part]')].map(part=>part.textContent).join('\t'):(copy.textContent||'')).replace(/\u00A0/g, ' ').replace(/\n+$/, ''),
         align: align,
         bold: cls.split(/\s+/).includes('b'),
         blockId: el.dataset.blockId || undefined,
@@ -1969,6 +1972,7 @@
         throw new Error('в файле не найдено кредитных договоров — похоже, это не отчёт ОКБ или «Кредистории»');
       }
       kase.okb = OKB.compact(parsed);
+      kase.okb.fileName = file.name;
       // Состав блоков пересобирать не будем: условие `case.okb = true` откроет
       // таблицы, а включать их или нет — решает человек в конструкторе.
       saveNow();
@@ -2164,6 +2168,7 @@
             : screenCases();
     if (route.name === 'guide') save();
     if (route.name === 'builder' && currentDeal()) app.insertAdjacentHTML('afterbegin', `<div class="mode-bar"><button class="btn" data-go="#/guide/${route.caseId}/${route.dealId}">Помощник создания заявления</button><span class="m">Конструктор: блоки, свои тексты и свободное редактирование</span></div>`);
+    if(route.name==='builder'&&currentDoc()?.guide&&!S.isFree(currentDoc())&&G.changes(currentDoc(),G.candidate(currentCase(),currentDeal())).some(x=>x.conflict&&x.old!==x.text))app.insertAdjacentHTML('afterbegin','<p class="note warn">В блоках с ручными правками есть отличия от ответов помощника. Ваш текст сохранён. Чтобы сравнить и применить ответы, откройте «Обновить заявление» в помощнике.</p>');
     if (route.name === 'builder') save();     // statementBlocks мог достроить состав
     $('#path').innerHTML = pathLine();
     document.title = titleFor() + ' — Конструктор заявлений';

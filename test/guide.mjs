@@ -35,4 +35,37 @@ test('MD spec choices replace abstract routes without erasing saved answers',()=
 test('no insolvency uses creditor list with RTK instead of the saved table format',()=>{const {c,d}=sample();G.beginSpec(d);d.guide.answers.financial='none';c.creditors=[{id:'c1',name:'Тестовый кредитор',source:'manual',amount:'100',rtk:'yes',rtkDate:'2025-01-01',rtkAct:'Определение',unpaid:'unknown'}];d.guide.creditorIds=['c1'];d.guide.creditorFormat='table';const rows=G.creditOutput(c,d);assert.equal(rows.length,1);assert.equal(rows[0].kind,'p');assert.match(rows[0].text,/Определение/);});
 test('MD insurance choice opens NSIS for affiliation without a continued-use answer',()=>{const {c,d}=sample();G.beginSpec(d);d.object.kind='vehicle';Object.assign(d.guide.answers,{purposeBasis:'affiliation',relation:'insurance'});assert.equal(G.canNsis(d),true);assert.equal(G.nsisTarget(d),'relationFacts');assert.equal(G.awarenessSupported(d),false);d.guide.evidence=[{type:'nsis',factKey:'relationFacts',confirmed:true,include:true,values:{start:'01.04.2025'}}];assert.equal(G.nsisAfterSale(d),true);d.guide.evidence[0].values.start='01.01.2025';assert.equal(G.nsisAfterSale(d),false);assert.ok(G.issues(c,d).some(x=>x.text.includes('дату страховки')));});
 test('switching away from MD harm flow preserves preference questions',()=>{const {d}=sample();G.beginSpec(d);S.setGrounds(d,['preference']);assert.ok(G.visible(d).some(q=>q.id==='awarenessRoute'));d.guide.answers.awarenessRoute='interested';assert.ok(G.extraEnabled(d,'relation'));});
+test('MD selections generate draft paragraphs before sources are entered',()=>{
+ const {db,c,d}=sample();G.beginSpec(d);Object.assign(d.guide.answers,{financial:'both',purposeBasis:'affiliation',relation:'spouse'});
+ const p=G.candidate(c,d);assert.match(p.guide_facts,/неплатёжеспособность и недостаточность/);assert.match(p.guide_facts,/аффилированность/);assert.match(p.guide_facts,/супругами/);assert.match(p.guide_facts,/\[укажите источник\]/);assert.ok(!p.guide_facts.includes('презумпцию осведомлённости'));
+ const st=S.newStatement('statement');st.guide={baseline:{}};S.statementBlocks(db,c,d,st);G.apply(st,p,Object.keys(p),c,d);
+ const document=S.buildDocument(db,c,d,{statement:st}).map(x=>x.text||'').join('\n');assert.match(document,/супругами/);
+ Object.assign(d.guide.answers,{purposeBasis:'financial',financialTiming:'result'});const next=G.candidate(c,d).guide_facts;assert.match(next,/возникшей в результате сделки/);assert.ok(!next.includes('супругами'));
+});
+test('active evidence and OKB reach numbered attachments without duplication or inactive branches',()=>{
+ const {db,c,d}=sample();G.beginSpec(d);d.object.kind='vehicle';Object.assign(d.guide.answers,{financial:'insolvent',purposeBasis:'affiliation',relation:'insurance'});
+ c.okb={fileName:'synthetic-credit.pdf',reportDate:'2025-01-01',contracts:[]};
+ d.guide.evidence=[{id:'e1',type:'nsis',factKey:'relationFacts',name:'Ответ НСИС ТЕСТ',confirmed:true,include:true}];
+ d.documents=[{evidenceId:'e1',name:'Ответ НСИС ТЕСТ',attach:true}];
+ const list=S.attachments(d,c,'statement');assert.equal(list.filter(x=>x.includes('НСИС')).length,1);assert.equal(list.filter(x=>x.includes('ОКБ')).length,1);assert.match(list.join(' '),/synthetic-credit/);
+ const st=S.newStatement('statement');st.guide={baseline:{}};S.statementBlocks(db,c,d,st);const patches=G.candidate(c,d);G.apply(st,patches,Object.keys(patches),c,d);
+ const text=S.buildDocument(db,c,d,{statement:st}).filter(p=>p.blockId==='attachments').map(p=>p.text).join('\n');assert.match(text,/1\. Ответ НСИС/);assert.match(text,/2\. Кредитный отчёт ОКБ/);
+ d.guide.answers.relation='spouse';assert.ok(!S.attachments(d,c,'statement').some(x=>x.includes('НСИС')));
+ S.setGrounds(d,['unequal']);assert.ok(!S.attachments(d,c,'statement').some(x=>x.includes('ОКБ')));
+});
+test('unloaded evidence is requested but not falsely listed as an attachment',()=>{
+ const {c,d}=sample();G.beginSpec(d);d.object.kind='vehicle';Object.assign(d.guide.answers,{financial:'insolvent',purposeBasis:'affiliation',relation:'insurance'});
+ assert.ok(G.attachmentPlan(c,d).some(x=>x.missing&&x.id==='need-nsis'));assert.ok(G.attachmentPlan(c,d).some(x=>x.missing&&x.id==='okb'));assert.deepEqual(S.attachments(d,c,'statement'),[]);
+});
+test('opening guide constructor updates generated blocks and preserves manual and free edits',()=>{
+ const {db,c,d}=sample();G.beginSpec(d);d.guide.answers.financial='insolvent';const st=S.newStatement('statement');st.guide={baseline:{}};S.statementBlocks(db,c,d,st);const p=G.candidate(c,d);G.apply(st,p,Object.keys(p),c,d);
+ d.guide.answers.financial='none';assert.equal(G.sync(db,c,d,st),true);assert.match(st.blocks.find(x=>x.id==='guide_facts').text,/выбытием ликвидного/);assert.equal(st.versions.length,1);assert.equal(G.sync(db,c,d,st),false);
+ st.blocks.find(x=>x.id==='guide_facts').text='Ручной текст';d.guide.answers.financial='both';G.sync(db,c,d,st);assert.equal(st.blocks.find(x=>x.id==='guide_facts').text,'Ручной текст');
+ st.free={items:[{kind:'p',text:'Свободный текст'}]};assert.equal(G.sync(db,c,d,st),false);assert.equal(st.free.items[0].text,'Свободный текст');
+});
+test('excluded imported NSIS is removed from facts and attachments together',()=>{
+ const {c,d}=sample();G.beginSpec(d);d.object.kind='vehicle';Object.assign(d.guide.answers,{purposeBasis:'affiliation',relation:'insurance',relationFacts:'Уникальные сведения НСИС'});d.guide.proofs.relationFacts='Ответ НСИС ТЕСТ';d.guide.evidence=[{id:'e1',type:'nsis',factKey:'relationFacts',name:'Ответ НСИС ТЕСТ',confirmed:true,include:false}];
+ assert.ok(!G.candidate(c,d).guide_facts.includes('Уникальные сведения НСИС'));assert.ok(!S.attachments(d,c,'statement').some(x=>x.includes('НСИС')));
+ d.guide.evidence[0].include=true;assert.match(G.candidate(c,d).guide_facts,/Уникальные сведения НСИС/);assert.ok(S.attachments(d,c,'statement').some(x=>x.includes('НСИС')));
+});
 console.log(`Проверок помощника: ${count}`);

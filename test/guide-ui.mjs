@@ -159,6 +159,20 @@ await click('#create-import');assert.ok($('#imp-new'));assert.equal($('#imp-here
 await click('#imp-new');assert.equal(data().cases.length,countBeforeCancel+1);
 assert.equal(data().cases.at(-1).number,'А00-100/2026');assert.equal(data().cases.at(-1).deals.length,1);assert.match(w.location.hash,/#\/guide\//);
 assert.equal(data().cases[0].deals[0].statements.find(x=>x.id===st.id).id,st.id);
+// The constructor shortcut must create/open the guide document, not the initial empty statement.
+await click('[data-guide-ground="harm"]');await click('[data-guide="step"][data-step="3"]');
+fill('deal.guide.answers.financial','none');fill('deal.guide.answers.purposeBasis','affiliation');fill('deal.guide.answers.relation','spouse');
+await click('[data-guide="open-constructor"]');
+let latest=data().cases.at(-1),guided=latest.deals[0].statements.find(st=>st.guide);assert.ok(guided);assert.ok(w.location.hash.endsWith('/'+guided.id));assert.match($('#paper').textContent,/супругами/);assert.match($('#paper').textContent,/выбытием ликвидного/);
+await click('[data-go^="#/guide/"]');fill('deal.guide.answers.relation','address');assert.equal($('[data-bind="deal.guide.answers.relationFacts"]').value,'');await click('[data-guide="open-constructor"]');assert.match($('#paper').textContent,/одинаковый адрес/);assert.ok(!$('#paper').textContent.includes('супругами'));
+assert.equal($$('.signature-row [data-signature-part]').length,3);
+const color=s=>s.startsWith('#')?s.slice(1).match(/../g).map(x=>parseInt(x,16)):s.match(/[\d.]+/g).slice(0,3).map(Number);
+const lum=s=>color(s).map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4}).reduce((a,b,i)=>a+b*[.2126,.7152,.0722][i],0);
+const contrast=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+const marker=$('.paper .miss');assert.ok(marker);const markerStyle=w.getComputedStyle(marker);assert.ok(contrast(markerStyle.color,markerStyle.backgroundColor)>=4.5);
+const probe=w.document.createElement('button');probe.className='fb on';w.document.body.append(probe);const control=w.getComputedStyle(probe),rootStyle=w.getComputedStyle(w.document.documentElement);assert.ok(contrast(control.color,rootStyle.getPropertyValue('--acc').trim())>=4.5);probe.remove();
+await click('[data-act="toggle-free"]');$('#paper').dispatchEvent(new w.Event('input',{bubbles:true}));await settle();
+const freeSignature=data().cases.at(-1).deals[0].statements.find(st=>st.guide).free.items.find(p=>p.blockId==='sign'&&p.text.includes('\t'));assert.ok(freeSignature);assert.equal(freeSignature.text.split('\t').length,3);
 assert.deepEqual(errors.map(e=>e.message),[]);
 console.log('DOM: графитовый кабинет, создание заявления, выбор дела, импорт, помощник и конструктор; успешно.');
 dom.window.close();

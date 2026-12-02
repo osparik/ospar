@@ -459,7 +459,7 @@ body{min-width:320px}button,a,input{touch-action:manipulation}a{color:var(--acc)
 #path{padding:20px 32px 0;font-size:14px;overflow-wrap:anywhere}.home-screen #path{display:none}
 #app.page{max-width:none;padding:0 28px 28px}.home-screen #app.page{padding:0}
 .btn{border-radius:10px;min-height:44px;gap:9px;font-size:14px;font-weight:500;padding:10px 16px;color:var(--ink);background:var(--surface-2);border-color:#3c3f4b;text-decoration:none}
-.btn:hover{color:var(--ink);background:#343743;border-color:#636477}.btn.pri,.hero .btn.pri,.guide-footer .btn:last-child,.guide-steps .active,.tab.on,.radio.on{background:var(--acc);color:#201c35;border-color:var(--acc);font-weight:600}
+.btn:hover{color:var(--ink);background:#343743;border-color:#636477}.btn.pri,.hero .btn.pri,.guide-footer .btn:last-child,.guide-steps .active,.tab.on,.radio.on,.btn.on,.fb.on{background:var(--acc);color:#201c35;border-color:var(--acc);font-weight:600}
 .btn.pri:hover,.hero .btn.pri:hover{background:var(--acc-2);color:#201c35;border-color:var(--acc-2)}
 .btn-sm{min-height:38px;padding:8px 12px}.btn.danger{color:#f1b4bd}.btn.danger:hover{border-color:#e89ba7;background:#492d38}
 .linkbtn{border:0;font-size:14px;color:var(--acc);text-decoration:none}.linkbtn:hover{color:var(--acc-2);text-decoration:none}
@@ -497,7 +497,14 @@ select{appearance:none;padding-right:36px;background-image:url("data:image/svg+x
 .card,.fold{box-shadow:none}.card{padding:24px}.tabs{gap:8px}.tab{border-radius:10px;min-height:42px}.guide-steps button{border-radius:12px}.guide-head{padding-top:28px}.ground-option{background:#252730}.ground-option strong{font-size:16px}.note,.modal .lead{font-size:14px}.note.good{border-color:#395d4b}.note.warn{background:#3c3030;border-color:#6c4c41;color:#edc4ac}.note.warn b{color:inherit}.bad{color:#edacb6}.docbar{gap:12px}.f .h{color:var(--ink-3)}
 .modal{background:#0c0d15c4;backdrop-filter:blur(7px)}.modal .box{border:1px solid #494954;border-radius:20px;padding:28px;background:#252730;box-shadow:0 32px 80px #0007}.modal h3{font-size:24px;margin-bottom:10px}.modal .foot{padding-top:20px;margin-top:24px}
 .create-case-fields{padding-top:22px}.create-import{display:flex;align-items:center;gap:16px;width:100%;text-align:left;background:#333042;color:var(--ink);border:1px solid #555067;border-radius:12px;padding:18px;margin-bottom:24px;cursor:pointer}.create-import:hover{background:#3e3854}.create-import>.ui-icon{color:var(--acc);width:26px;height:26px}.create-import b{display:block;font-size:16px;font-weight:550}.create-import small{display:block;font-size:14px;margin-top:5px;color:var(--ink-2)}.create-error{font-size:14px;color:#ffb5bf;margin:14px 0 0}
-.paper,.sheet{color-scheme:light;--ink:#161616;--ink-2:#555;--ink-3:#666;--acc:#65558a;--surface:#fff;--surface-2:#f5f5f5;--line:#ddd;--olive:#365743;background:#fff;color:#161616}.sheets{background:#171920}.paper{box-shadow:0 8px 28px #0003}.sheet .footer{color:#444}
+.paper,.sheet{color-scheme:light;--ink:#161616;--ink-2:#555;--ink-3:#666;--acc:#51406f;--acc-wash:#eee9f8;--acc-line:#c8bade;--surface:#fff;--surface-2:#f5f5f5;--line:#ddd;--olive:#365743;background:#fff;color:#161616}.sheets{background:#171920}.paper{box-shadow:0 8px 28px #0003}.sheet .footer{color:#444}
+/* Keep active controls readable and missing fields legible on the white paper. */
+.btn.on:hover,.fb.on:hover,.docbar .btn.on:hover{background:var(--acc-2);color:#201c35}
+.lbl,.m,.hint,label.lb,.f .h,.check li,.blocks .more>summary{font-size:14px;line-height:1.55}
+.blk .nm,.blk .body textarea,.freebar .lbl,.fb{font-size:14px}.blk .row{padding:7px 0}.blk .body textarea{line-height:1.6}
+.paper .miss{background:#eee9f8;color:#40305e;border:1px solid #c8bade;font-size:12px;white-space:normal;overflow-wrap:anywhere;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.paper.edit p:hover{background:#f3f1f7}.paper.edit ::selection{background:#c9b9ee;color:#201632}
+.signature-row>span{min-width:0}.guide-body details summary{color:var(--ink)}
 .holiday-assets{position:absolute;overflow:hidden;width:0;height:0;pointer-events:none}.holiday-decor{pointer-events:none;user-select:none}
 .build-version{display:flex;align-items:center;justify-content:center;gap:16px;min-height:90px;margin:8px 0 24px;font-size:12px;color:var(--ink-3)}.silver-ornaments{width:76px;height:86px;flex-shrink:0}
 @media(min-width:1600px){.app-shell{margin-top:60px}}
@@ -524,7 +531,7 @@ select{appearance:none;padding-right:36px;background-image:url("data:image/svg+x
 <nav class="path" id="path" aria-label="Текущий раздел"></nav>
 <main class="page" id="app"></main>
 </div>
-<footer class="build-version"><span>osparik · версия 2.5.0</span>
+<footer class="build-version"><span>osparik · версия 2.6.0</span>
   <svg class="silver-ornaments holiday-decor" viewBox="0 0 80 90" aria-hidden="true" focusable="false">
     <path d="M20 0v22M47 4v25" stroke="#8c8a9d" stroke-width=".7"/>
     <rect x="16" y="22" width="8" height="5" rx="1.5" fill="#c0bdcf"/><circle cx="20" cy="39" r="15" fill="url(#lavender-ball)"/>

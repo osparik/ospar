@@ -879,11 +879,17 @@
 
   /** Сквозной список приложений: нумерация пересобирается при каждом изменении (§16). */
   function attachments(deal, kase, kind) {
-    const own = (deal.documents || []).filter((d) => d.attach !== false).map(documentLine);
+    const G=globalThis.ZGuide;
+    const docs=(deal.documents||[]).filter(doc=>doc.attach!==false&&(!doc.evidenceId||!G||(deal.guide?.evidence||[]).some(e=>e.id===doc.evidenceId&&G.evidenceActive(deal,e))));
+    const own=docs.map(documentLine);
     // Ходатайство об отсрочке держится на банковских справках, и они
     // перечисляются в нём сами: список банков уже собран, дублировать его
     // руками в документах сделки — лишняя работа и лишний повод разойтись.
     if (kind === 'petition' && kase) return accountsAttachments(kase).concat(own);
+    if(G&&kase&&(!kind||kind==='statement'))for(const item of G.attachmentPlan(kase,deal)){
+      if(item.missing||docs.some(doc=>doc.evidenceId===item.id)||(item.id==='okb'&&docs.some(doc=>/ОКБ|кредитн.*отч[её]т/i.test(doc.name||''))))continue;
+      if(!own.some(line=>line.trim().toLowerCase()===item.label.trim().toLowerCase()))own.push(item.label);
+    }
     return own;
   }
 

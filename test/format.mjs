@@ -71,6 +71,23 @@ test('preview uses same font, size, signature geometry',()=>{const p=F.paragraph
 test('unsafe style and image values from backups are rejected',()=>{assert.equal(F.cleanImage({dataUrl:'data:image/svg+xml;base64,AAAA'}),null);const bad=structuredClone(imported.format);bad.roles.body.font="x';background:url(https://invalid.example)";assert.equal(F.normalize(bad).roles.body.font,'Times New Roman');});
 test('edited signature name cannot receive a former manager facsimile',()=>assert.equal(F.signatureFor({...paras[1],text:'_________________ / Другой Управляющий /'},f),null));
 test('free edit alignment and bold take priority over source',()=>{const s=F.style({blockId:'title',freeStyle:true,align:'left',bold:false},f);assert.equal(s.align,'left');assert.equal(s.bold,false);});
+const row={kind:'p',blockId:'sign',align:'left',text:'Финансовый управляющий должника Тестового\t_________________\tПервый Управляющий'};
+const rowBytes=X.docxBytes([row],'Synthetic signature row',f);
+const rowXml=new TextDecoder().decode(await I.inflate(I.findEntry(rowBytes,'word/document.xml')));
+const rowDoc=new DOMParser().parseFromString(rowXml,'application/xml');
+test('signature DOCX keeps role, centred image and manager in one borderless row',()=>{
+ const cells=[...rowDoc.getElementsByTagNameNS(W,'tc')];assert.equal(cells.length,3);assert.match(cells[0].textContent,/Финансовый управляющий должника/);assert.equal(cells[1].getElementsByTagNameNS(A,'blip').length,1);assert.match(cells[2].textContent,/Первый Управляющий/);
+ assert.deepEqual(cells.map(c=>c.getElementsByTagNameNS(W,'jc')[0].getAttribute('w:val')),['left','center','right']);
+ const widths=[...rowDoc.getElementsByTagNameNS(W,'gridCol')].map(e=>Number(e.getAttribute('w:w')));assert.equal(widths[0],widths[2]);assert.equal(widths.reduce((a,b)=>a+b),f.page.w-f.page.left-f.page.right);assert.match(rowXml,/w:cantSplit/);assert.match(rowXml,/w:top w:val="nil"/);
+});
+test('signature preview has the same three aligned columns and retains typography',()=>{
+ const html=F.paragraphHtml(row,f,F.esc(row.text));assert.match(html,/grid-template-columns:40% 20% 40%/);assert.match(html,/data-signature-part="role"/);assert.match(html,/data-signature-part="image"[^>]*text-align:center[^>]*><img/);assert.match(html,/data-signature-part="name"[^>]*text-align:right/);assert.match(html,/font-family/);
+});
+test('signature row has no image for a different manager or absent facsimile',()=>{
+ for(const format of [null,{...f,signatureOwner:'Другой Управляющий'}]){assert.ok(!F.paragraphHtml(row,format,F.esc(row.text)).includes('<img'));assert.equal(I.findEntry(X.docxBytes([row],'No signature',format),'word/media/signature.png'),null);}
+});
+test('default signature template places the debtor role before the image and manager',()=>{const template=ZData.BLOCKS.find(b=>b.id==='sign').template;assert.match(template,/MANAGER_TITLE}}\t_+\t{{MANAGER_NAME/);});
+test('wide facsimile fits the middle column without changing its aspect ratio',()=>{const wide={...f.signature,width:3000000,height:1000000};const fitted=F.fitSignature(wide,1000000);assert.equal(fitted.width,1000000);assert.ok(Math.abs(fitted.height-333333)<=1);const html=F.paragraphHtml(row,{...f,signature:wide},F.esc(row.text));assert.ok(!html.includes('width:'+wide.width/12700+'pt'));});
 // The fixture is optional for local UI smoke tests and is never written unless explicitly requested.
 if(process.env.OSPAR_UI_FIXTURE) fs.writeFileSync(process.env.OSPAR_UI_FIXTURE,fixture());
 console.log(`Проверок оформления: ${checks}, успешно: ${checks}`);

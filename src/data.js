@@ -1135,8 +1135,7 @@
       template:
         '{{TODAY}}\n' +
         '\n' +
-        '{{MANAGER_TITLE}}\n' +
-        '_________________ / {{MANAGER_NAME}} /'
+        '{{MANAGER_TITLE}}\t_________________\t{{MANAGER_NAME}}'
     }
   ];
 
