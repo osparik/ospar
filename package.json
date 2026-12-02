@@ -1,6 +1,6 @@
 {
   "name": "osparik",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "private": true,
   "description": "Конструктор заявлений об оспаривании сделок должника: анкета → блоки → готовый DOCX/PDF",
   "type": "module",

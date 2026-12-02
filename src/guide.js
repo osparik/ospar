@@ -6,6 +6,13 @@
   const opts=xs=>xs.map(([id,name])=>({id,name}));
   const yes=opts([['','Не отвечено'],['yes','Да'],['no','Нет'],['unknown','Неизвестно']]);
   const grounds=['unequal','harm','preference','sham'];
+  // Exact choice catalog from docs/user-prompt.md. Legacy answers remain in storage.
+  const specOptions={
+    financial:opts([['','Выберите вариант'],['insolvent','Неплатёжеспособность'],['insufficient','Недостаточность имущества'],['both','Неплатёжеспособность + недостаточность имущества'],['none','Неплатёжеспособности не было']]),
+    purposeBasis:opts([['','Выберите вариант'],['financial','Неплатёжеспособность или её возникновение в результате сделки'],['affiliation','Аффилированность сторон']]),
+    relation:opts([['','Выберите вариант'],['address','Одинаковый адрес регистрации'],['insurance','Оформление страховки после ДКП'],['family','Родственные отношения'],['spouse','Супруги'],['other','Свой вариант']]),
+    creditorFormat:opts([['table','Таблица: кредиторы, обязательства и даты просрочек'],['unpaid','Список неисполненных обязательств'],['overdue','Список кредиторов с просроченной задолженностью']])
+  };
   const questions=[
     {id:'payment',label:'Сколько фактически получено за имущество?',type:'money',grounds:['harm']},
     {id:'financial',label:'Какие признаки финансового состояния установлены?',type:'select',options:opts([['','Не отвечено'],['insolvent','Неплатёжеспособность'],['insufficient','Недостаточность имущества'],['both','Оба признака'],['none','Признаки не установлены'],['unknown','Неизвестно']]),grounds:['harm','preference']},
@@ -14,11 +21,12 @@
     {id:'assets',label:'Стоимость имущества на указанную дату, ₽',type:'money',grounds:['harm','preference'],when:a=>['insufficient','both'].includes(a.financial)},
     {id:'liabilities',label:'Размер обязательств на ту же дату, ₽',type:'money',grounds:['harm','preference'],when:a=>['insufficient','both'].includes(a.financial)},
     {id:'assetList',label:'Какое имущество и какие обязательства учтены?',grounds:['harm','preference'],when:a=>['insufficient','both'].includes(a.financial)},
+    {id:'purposeBasis',label:'Через что подтверждаем цель причинить вред?',type:'select',options:specOptions.purposeBasis,grounds:['harm']},
     {id:'purposeRoute',label:'Как обосновываем цель причинить вред?',type:'select',options:opts([['','Не отвечено'],['direct','Конкретные обстоятельства и прямые доказательства'],['presumption','Совокупность условий законной презумпции'],['both','Презумпция и дополнительные обстоятельства']]),grounds:['harm']},
-    {id:'purpose',label:'Какие действия и обстоятельства указывают на цель причинить вред?',grounds:['harm'],when:a=>['direct','both'].includes(a.purposeRoute)},
+    {id:'purpose',label:'Какие действия и обстоятельства указывают на цель причинить вред?',grounds:['harm'],when:a=>a.purposeBasis==='financial'||['direct','both'].includes(a.purposeRoute)},
     {id:'presumption',label:'Какое дополнительное условие презумпции установлено?',type:'select',options:opts([['','Не выбрано'],['gratuitous','Безвозмездность'],['interested','Заинтересованное лицо по статье 19'],['use','Продолжение владения, пользования или распоряжения'],['concealment','Сокрытие имущества / документов или смена адреса без уведомления кредиторов'],['other','Иное условие — требуется отдельное обоснование']]),grounds:['harm'],when:a=>['presumption','both'].includes(a.purposeRoute)},
     {id:'presumptionFacts',label:'Опишите факты и выполнение условий выбранной презумпции',grounds:['harm'],when:a=>['presumption','both'].includes(a.purposeRoute)},
-    {id:'relation',label:'Какая связь между сторонами установлена?',type:'select',options:opts([['','Не отвечено'],['spouse','Супруги'],['family','Родственники'],['address','Совпадает адрес'],['corporate','Корпоративная связь'],['other','Иная связь'],['none','Связь не установлена'],['unknown','Неизвестно']])},
+    {id:'relation',label:'Чем подтверждается заинтересованность?',type:'select',options:specOptions.relation},
     {id:'relationFacts',label:'Кто с кем связан и чем подтверждается связь?',when:a=>a.relation&&!['none','unknown'].includes(a.relation)},
     {id:'interested',label:'Проверено ли соответствие связи критериям статьи 19?',type:'select',options:yes,when:a=>a.relation&&!['none','unknown'].includes(a.relation)},
     {id:'continuedUse',label:'Должник продолжал пользоваться имуществом или определять его судьбу?',type:'select',options:yes},
@@ -39,6 +47,8 @@
   ];
   function fresh(){return {step:0,extras:{},answers:{},proofs:{},confirmed:{},evidence:[],creditorIds:[],creditorFormat:'table',dateBasis:'date',statementId:''};}
   function ensure(d){d.guide=Object.assign(fresh(),d.guide||{}); return d.guide;}
+  const specFlow=d=>ensure(d).specFlow===true;
+  function beginSpec(d){ensure(d).specFlow=true;}
   function optionalGroup(id) {
     if (['relation','relationFacts','interested'].includes(id)) return 'relation';
     if (['continuedUse','useFacts'].includes(id)) return 'use';
@@ -48,30 +58,37 @@
   function extraEnabled(d, group) {
     const w=ensure(d),a=w.answers;
     if (w.extras[group]) return true;
+    if (w.specFlow&&(d.grounds||[]).includes('harm')) return group==='relation'&&(d.grounds||[]).includes('harm')&&a.purposeBasis==='affiliation';
     const harm=(d.grounds||[]).includes('harm');
     const awareness=(d.grounds||[]).some(g=>['harm','preference'].includes(g));
     return group==='relation' && ((harm&&['presumption','both'].includes(a.purposeRoute)&&a.presumption==='interested')||(awareness&&a.awarenessRoute==='interested')) || group==='use'&&harm&&['presumption','both'].includes(a.purposeRoute)&&a.presumption==='use';
   }
   const financialIds=['financial','financialDate','financialTiming','assets','liabilities','assetList'];
   const purposeUsesPresumption=d=>['presumption','both'].includes(ensure(d).answers.purposeRoute);
-  const financialNeeded=d=>(d.grounds||[]).includes('preference') || (d.grounds||[]).includes('harm')&&purposeUsesPresumption(d);
+  const financialNeeded=d=>(d.grounds||[]).includes('preference') || (d.grounds||[]).includes('harm')&&(specFlow(d)||purposeUsesPresumption(d));
   function actionDate(d){const w=ensure(d);return w.dateBasis==='performance'?d.performance.date:w.dateBasis==='contract'?d.contractDate:d.date;}
   function answers(d){const a={...ensure(d).answers};if(financialNeeded(d)&&['insolvent','insufficient','both'].includes(a.financial)&&!a.financialDate)a.financialDate=actionDate(d);return a;}
   function visible(d) {
-    const w=ensure(d),a=answers(d),gs=d.grounds||[];
-    return questions.filter(q=>(!q.grounds||q.grounds.some(g=>gs.includes(g)))
+    const w=ensure(d),a=answers(d),gs=d.grounds||[],spec=w.specFlow&&gs.includes('harm');
+    return questions.filter(q=>(q.id!=='purposeBasis'||spec)
+      &&(!spec||!['purposeRoute','presumption','presumptionFacts','awarenessRoute','awareness','harmKind'].includes(q.id))
+      &&(!spec||q.id!=='purpose'||a.purposeBasis==='financial')
+      &&(!spec||q.id!=='financialTiming'||a.purposeBasis==='financial')
+      &&(!q.grounds||q.grounds.some(g=>gs.includes(g)))
       &&(!financialIds.includes(q.id)||financialNeeded(d))
       &&(q.id!=='financialTiming'||['insolvent','insufficient','both'].includes(a.financial))
       &&(q.id!=='presumptionFacts'||!!a.presumption&&!['interested','use'].includes(a.presumption))
       &&(q.id!=='awareness'||gs.includes('preference')||['direct','circumstances'].includes(a.awarenessRoute))
-      &&(q.id!=='payment'||!gs.includes('unequal')&&a.harmKind==='outflow')
+      &&(q.id!=='payment'||!gs.includes('unequal')&&(spec?a.financial==='none':a.harmKind==='outflow'))
       &&(!optionalGroup(q.id)||extraEnabled(d,optionalGroup(q.id)))&&(!q.when||q.when(a)));
   }
   function routeSteps(d) {
     const gs=d.grounds||[];
-    return [0,1,...(gs.includes('unequal')?[2]:[]),...(gs.some(g=>['harm','preference','sham'].includes(g))?[3]:[]),...(gs.some(g=>['harm','preference'].includes(g))?[4]:[]),5];
+    return [0,1,...(gs.includes('unequal')?[2]:[]),...(gs.some(g=>['harm','preference','sham'].includes(g))?[3]:[]),...((gs.includes('preference')||gs.includes('harm')&&!specFlow(d))?[4]:[]),5];
   }
-  const canNsis=d=>d.object.kind==='vehicle'&&extraEnabled(d,'use')&&ensure(d).answers.continuedUse==='yes';
+  const nsisTarget=d=>extraEnabled(d,'relation')&&ensure(d).answers.relation==='insurance'?'relationFacts':'useFacts';
+  const canNsis=d=>d.object.kind==='vehicle'&&(nsisTarget(d)==='relationFacts'||extraEnabled(d,'use')&&ensure(d).answers.continuedUse==='yes');
+  function nsisAfterSale(d){const date=d.contractDate||d.date;if(!validDate(date))return false;return ensure(d).evidence.some(e=>{const start=e.values?.start||'',parts=start.split('.'),iso=parts.length===3?parts.reverse().join('-'):start;return e.type==='nsis'&&e.factKey==='relationFacts'&&e.confirmed&&e.include&&validDate(iso)&&iso>date;});}
   const num=v=>v===''||v==null||!Number.isFinite(Number(v))?null:Number(v);
   function validDate(s){if(!/^\d{4}-\d{2}-\d{2}$/.test(s||''))return false;const d=new Date(s+'T00:00:00Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===s;}
   function minusMonths(s,n){const [y,m,d]=s.split('-').map(Number);const v=new Date(Date.UTC(y,m-1-n,1));const end=new Date(Date.UTC(v.getUTCFullYear(),v.getUTCMonth()+1,0)).getUTCDate();v.setUTCDate(Math.min(d,end));return v.toISOString().slice(0,10);}
@@ -87,7 +104,7 @@
   function proofText(w,id){return String(w.proofs[proofKey(w,id)]||'').trim();}
   function supported(w,id){return !!w.confirmed[proofKey(w,id)]&&!!proofText(w,id);}
   function interestedSupported(d){const w=ensure(d),a=w.answers;return !!(a.relation&&!['none','unknown'].includes(a.relation)&&a.relationFacts?.trim()&&a.interested==='yes'&&supported(w,'relationFacts'));}
-  function awarenessSupported(d){const w=ensure(d),a=w.answers;return a.awarenessRoute==='interested'?interestedSupported(d):['direct','circumstances'].includes(a.awarenessRoute)&&!!a.awareness?.trim()&&supported(w,'awareness');}
+  function awarenessSupported(d){const w=ensure(d),a=w.answers;if(w.specFlow&&(d.grounds||[]).includes('harm'))return a.purposeBasis==='affiliation'&&interestedSupported(d);return a.awarenessRoute==='interested'?interestedSupported(d):['direct','circumstances'].includes(a.awarenessRoute)&&!!a.awareness?.trim()&&supported(w,'awareness');}
   function presumption(d){const w=ensure(d),a=answers(d),date=actionDate(d);
     const financial=['insolvent','insufficient','both'].includes(a.financial)&&validDate(a.financialDate)&&['before','result'].includes(a.financialTiming)&&supported(w,'financial');
     const chronology=validDate(date)&&(a.financialTiming==='before'?a.financialDate<=date:a.financialDate>=date);
@@ -99,7 +116,7 @@
     const numbers=!['insufficient','both'].includes(a.financial)||(num(a.assets)!=null&&num(a.liabilities)!=null&&num(a.assets)>=0&&num(a.assets)<num(a.liabilities)&&!!a.assetList?.trim()&&supported(w,'assetList'));
     return !!(financial&&chronology&&extra&&numbers);
   }
-  function issues(c,d){const w=ensure(d),a=answers(d),out=[]; const add=(text,step=3)=>{const target=step===3&&(d.grounds||[]).includes('harm')?(/Осведомлённость|осведомлённости/.test(text)?'harm-awareness':/Опишите вред/.test(text)?'harm-result':/цел[ьи]|презумпц|Недостаточность имущества/.test(text)?'harm-purpose':''):'';out.push({text,step,target});};
+  function issues(c,d){const w=ensure(d),a=answers(d),out=[]; const add=(text,step=3)=>{if(w.specFlow&&(d.grounds||[]).includes('harm')&&step===4&&!(d.grounds||[]).includes('preference'))step=3;const target=step===3&&(d.grounds||[]).includes('harm')?(/Осведомлённость|осведомлённости/.test(text)?'harm-awareness':/Опишите вред/.test(text)?'harm-result':/цел[ьи]|презумпц|Недостаточность имущества/.test(text)?'harm-purpose':''):'';out.push({text,step,target});};
     if(!(d.grounds||[]).some(g=>grounds.includes(g)))add('Выберите правовое основание.',0);
     if(!c.number||!c.court||!S().partyName(S().debtorOf(c)))add('Заполните должника, суд и номер дела.',-1);
     if(!d.counterpartyId||!S().partyName(S().counterpartyOf(c,d)))add('Укажите контрагента.',1);
@@ -117,11 +134,22 @@
       else if(validDate(d.date)&&d.valuation.date!==d.date&&!d.valuation.note?.trim())add('Дата оценки отличается от даты сделки. Поясните, почему оценка применима к условиям на дату сделки.',2);
       if(!a.unequalFacts?.trim())add('Поясните сопоставимость имущества и условий и существенность разницы.',2);
     }
-    if((d.grounds||[]).some(g=>['unequal','harm'].includes(g))&&((d.grounds||[]).includes('unequal')||a.harmKind==='outflow')&&num(a.payment)!=null){
+    if((d.grounds||[]).some(g=>['unequal','harm'].includes(g))&&((d.grounds||[]).includes('unequal')||(w.specFlow?a.financial==='none':a.harmKind==='outflow'))&&num(a.payment)!=null){
       if(num(a.payment)<0)add('Фактически полученная сумма не может быть отрицательной.',(d.grounds||[]).includes('unequal')?2:3);
       if(!supported(w,'payment'))add('Укажите источник сведений о фактической оплате. Без источника сумма не включается в заявление.',(d.grounds||[]).includes('unequal')?2:3);
     }
-    if((d.grounds||[]).includes('harm')){
+    if((d.grounds||[]).includes('harm')&&w.specFlow){
+      if(!['insolvent','insufficient','both','none'].includes(a.financial))add('Выберите, чем подтверждается вред кредиторам.',3);
+      if(['insolvent','insufficient','both'].includes(a.financial)&&!supported(w,'financial'))add('Укажите источник сведений о финансовом состоянии.',3);
+      if(!a.purposeBasis)add('Выберите способ подтверждения цели из ТЗ.',3);
+      if(a.purposeBasis==='financial'&&!['before','result'].includes(a.financialTiming))add('Укажите, была ли неплатёжеспособность на дату сделки или возникла в результате сделки.',3);
+      if(a.purposeBasis==='financial'&&(!a.purpose?.trim()||!supported(w,'purpose')))add('Свяжите финансовое состояние с целью сделки и укажите источник. Сам финансовый признак цель не доказывает.',3);
+      if(a.purposeBasis==='affiliation'&&(!a.relation||!a.relationFacts?.trim()||!supported(w,'relationFacts')))add('Укажите вариант аффилированности, факты и источник.',3);
+      if(a.relation==='insurance'&&a.purposeBasis==='affiliation'&&d.object.kind!=='vehicle')add('Ветка НСИС относится к транспортному средству: проверьте объект сделки.',1);
+      if(!a.harm?.trim()||!supported(w,'harm'))add('Опишите вред: какое имущество выбыло и как сделка повлияла на расчёты с кредиторами.',3);
+      if(!awarenessSupported(d))add('Для п. 2 ст. 61.2 также нужно обосновать осведомлённость контрагента. Дополните соответствующий текст в конструкторе; одного выбранного признака недостаточно.',-2);
+    }
+    if((d.grounds||[]).includes('harm')&&!w.specFlow){
       if(!a.harm||!supported(w,'harm'))add('Опишите вред от сделки и подтвердите его доказательствами.');
       if(!a.purposeRoute)add('Выберите способ обоснования цели причинения вреда.');
       if(['direct','both'].includes(a.purposeRoute)&&(!a.purpose||!supported(w,'purpose')))add('Не подтверждены конкретные обстоятельства цели причинения вреда.');
@@ -135,6 +163,7 @@
     for(const q of visible(d)){if(!['harm','purpose','awareness','presumptionFacts'].includes(q.id)&&a[q.id]&&a[q.id]!=='unknown'&&a[q.id]!=='none'&&!['date','money','select'].includes(q.type)&&!supported(w,q.id))add(`Не подтверждено: ${q.label}`);}
     if(!w.creditorIds.length&&(d.grounds||[]).some(g=>['harm','preference'].includes(g)))add('Выберите обязательства кредиторов для заявления.',4);
     for(const r of ((d.grounds||[]).some(g=>['harm','preference'].includes(g))?creditRows(c,d):[])){if(r.source==='manual'&&(!r.asOf||num(r.amount)==null))add('У выбранного обязательства не указаны сумма или дата сведений.',4);if(r.source==='okb'&&!r.snapshot)add('По выбранному обязательству ОКБ нет снимка на дату действия.',4); if(r.source==='okb'&&r.snapshot&&r.snapshot!==period(c,d,'harm').date)add('ОКБ содержит сведения на другую дату: проверьте актуальность выбранных сумм.',4);if(r.rtk==='yes'&&(!r.rtkDate||!r.rtkAct))add('Для отметки РТК укажите дату и реквизиты судебного акта.',4);}
+    if(extraEnabled(d,'relation')&&a.relation==='insurance'&&!nsisAfterSale(d))add('Сверьте дату страховки с датой ДКП: оформление после продажи пока не подтверждено распознанными датами.',(d.grounds||[]).includes('harm')?3:2);
     const knownIds=new Set(creditPool(c,d).map(r=>r.id));
     if((d.grounds||[]).some(g=>['harm','preference'].includes(g))&&w.creditorIds.some(id=>!knownIds.has(id)))add('Часть выбранных обязательств отсутствует в текущем отчёте. Проверьте выбор после повторного импорта.',4);
     return [...new Map(out.map(x=>[x.text,x])).values()];
@@ -144,12 +173,30 @@
     return report.concat(c.creditors||[]);
   }
   function creditRows(c,d){return creditPool(c,d).filter(r=>ensure(d).creditorIds.includes(r.id));}
-  function creditOutput(c,d){if(!(d.grounds||[]).some(g=>['harm','preference'].includes(g)))return [];const w=ensure(d);let rows=creditRows(c,d);if(w.creditorFormat==='overdue')rows=rows.filter(r=>num(r.overdue)>0);if(w.creditorFormat==='unpaid')rows=rows.filter(r=>r.source==='manual'?r.unpaid==='yes':num(r.amount)>0);
+  function creditOutput(c,d){if(!(d.grounds||[]).some(g=>['harm','preference'].includes(g)))return [];const w=ensure(d),format=w.specFlow&&(d.grounds||[]).includes('harm')&&w.answers.financial==='none'?'list':w.creditorFormat;let rows=creditRows(c,d);if(format==='overdue')rows=rows.filter(r=>num(r.overdue)>0);if(format==='unpaid')rows=rows.filter(r=>r.source==='manual'?r.unpaid==='yes':num(r.amount)>0);
     const money=v=>num(v)==null?'не установлено':D().money(v)+' ₽';
     const cells=rows.map(r=>[r.name||'Кредитор не указан',[r.number||'—',r.date?'возникло '+D().dateShort(r.date):'',r.due?'срок '+D().dateShort(r.due):''].filter(Boolean).join('; '),money(r.amount),r.since?D().dateShort(r.since):'не установлена',money(r.overdue),r.snapshot||r.asOf||'не указана',r.rtk==='yes'?`Включён: ${r.rtkDate||'дата не указана'}, ${r.rtkAct||'акт не указан'}`:r.rtk==='no'?'Не включён':'Статус РТК не установлен',r.sourceText||'Источник не указан']);
     if(!cells.length)return [];
-    if(w.creditorFormat==='table')return [{kind:'table',id:'guide_creditors',head:['Кредитор','Обязательство','Сумма','Просрочка с','Просрочено','Дата сведений','РТК','Источник'],align:['left','left','right','left','right','left','left','left'],rows:cells}];
+    if(format==='table')return [{kind:'table',id:'guide_creditors',head:['Кредитор','Обязательство','Сумма','Просрочка с','Просрочено','Дата сведений','РТК','Источник'],align:['left','left','right','left','right','left','left','left'],rows:cells}];
     return cells.map(row=>({kind:'p',text:row.join('; ')+'.',align:'justify',blockId:'guide_creditors'}));
+  }
+  function specFacts(d){const w=ensure(d),a=answers(d),lines=[];
+    const fact=(id,label)=>a[id]?.trim()&&supported(w,id)?`${label}: ${a[id]}. Источник: ${proofText(w,id)}.`:'';
+    if(['insolvent','insufficient','both'].includes(a.financial)&&supported(w,'financial')){
+      lines.push(`Обоснование вреда: ${specOptions.financial.find(o=>o.id===a.financial).name.toLowerCase()}. Дата сведений: ${validDate(a.financialDate)?D().dateShort(a.financialDate):'не указана'}. Источник: ${proofText(w,'financial')}.`);
+    }
+    if(['insufficient','both'].includes(a.financial)&&supported(w,'assetList')){
+      lines.push(fact('assetList','Имущество и обязательства'));
+      if(num(a.assets)!=null&&num(a.liabilities)!=null)lines.push(`Имущество: ${D().money(a.assets)} руб.; обязательства: ${D().money(a.liabilities)} руб.`);
+    }
+    if(a.purposeBasis==='financial'){lines.push(fact('purpose','Связь финансового состояния с целью причинения вреда'));if(a.purpose?.trim()&&supported(w,'purpose')&&['before','result'].includes(a.financialTiming))lines.push(a.financialTiming==='before'?'По сведениям заявителя, неплатёжеспособность имелась на дату сделки.':'По сведениям заявителя, неплатёжеспособность возникла в результате сделки.');}
+    if(a.purposeBasis==='affiliation'&&supported(w,'relationFacts')){
+      lines.push('В обоснование цели заявитель указывает на связь сторон. Её обстоятельства и источник приведены ниже.');
+      if(interestedSupported(d))lines.push('Заявитель ссылается на опровержимую презумпцию осведомлённости заинтересованного лица по пункту 2 статьи 61.2.');
+    }
+    if(a.financial==='none'&&a.harm?.trim()&&supported(w,'harm'))lines.push('Вред обосновывается выбытием ликвидного имущества и утратой кредиторами возможности удовлетворить требования за его счёт. Конкретные последствия сделки приведены ниже.');
+    lines.push(fact('harm','Вред кредиторам — результат сделки'));
+    return lines.filter(Boolean).join('\n\n');
   }
   function harmFacts(d){const w=ensure(d),a=answers(d),groups=[];
     const fact=(id,label)=>a[id]&&supported(w,id)?`${label}: ${a[id]}. Источник: ${proofText(w,id)}.`:'';
@@ -197,11 +244,11 @@
     }
     const labels={payment:'Фактически получено, руб.',financial:'Финансовое состояние должника',financialDate:'Дата установления признаков',financialTiming:'Возникновение признаков относительно сделки',assets:'Стоимость имущества, руб.',liabilities:'Размер обязательств, руб.',assetList:'Имущество и обязательства',purposeRoute:'Способ обоснования цели',purpose:'Обстоятельства, подтверждающие цель причинения вреда',presumption:'Дополнительное условие презумпции',presumptionFacts:'Факты, обосновывающие применение презумпции',relation:'Связь сторон',relationFacts:'Обстоятельства связи сторон',interested:'Соответствие критериям статьи 19 проверено',continuedUse:'Продолжение пользования имуществом',useFacts:'Обстоятельства пользования',pledge:'Наличие залога',pledgeFacts:'Сведения о залоге',awarenessRoute:'Способ обоснования осведомлённости',awareness:'Сведения об осведомлённости контрагента',harmKind:'Характер вреда',harm:'Вред и его связь со сделкой',obligation:'Исполненное или обеспеченное обязательство',preferenceKind:'Характер предпочтения',preference:'Обстоятельства предпочтения',intent:'Намерение создать правовые последствия',transfer:'Фактическая передача',settlement:'Фактические расчёты',sham:'Обстоятельства мнимости'};
     const lines=[];
-    if((chosen.includes('unequal')||chosen.includes('harm')&&a.harmKind==='outflow')&&num(a.payment)!=null&&num(a.payment)>=0&&supported(w,'payment'))lines.push('По сведениям заявителя, фактически получено по сделке '+D().money(a.payment)+' руб. Источник: '+proofText(w,'payment')+'.');
-    if(chosen.includes('harm')){const text=harmFacts(d);if(text)lines.push(text);}
+    if((chosen.includes('unequal')||chosen.includes('harm')&&(w.specFlow?a.financial==='none':a.harmKind==='outflow'))&&num(a.payment)!=null&&num(a.payment)>=0&&supported(w,'payment'))lines.push('По сведениям заявителя, фактически получено по сделке '+D().money(a.payment)+' руб. Источник: '+proofText(w,'payment')+'.');
+    if(chosen.includes('harm')){const text=w.specFlow?specFacts(d):harmFacts(d);if(text)lines.push(text);}
     for(const q of visible(d)){
       const coveredByHarm=chosen.includes('harm')&&q.grounds?.includes('harm')&&!(financialIds.includes(q.id)&&!purposeUsesPresumption(d)&&chosen.includes('preference'));
-      if(q.id==='payment'||coveredByHarm)continue;
+      if(q.id==='payment'||coveredByHarm||q.id==='relation'&&a.relation==='insurance'&&!nsisAfterSale(d))continue;
       const val=a[q.id];if(!val||['unknown','none'].includes(val)||!supported(w,q.id))continue;
       const value=q.options?(q.options.find(o=>o.id===val)||{}).name:val;
       lines.push(`${labels[q.id]||q.label}: ${value}. Подтверждение: ${proofText(w,q.id)}.`);
@@ -237,5 +284,5 @@
     }
     return {type,candidates,hasText:pages.some(p=>String(p.text||'').trim().length>40)};
   }
-  globalThis.ZGuide={answers,financialNeeded,financialIds,purposeUsesPresumption,interestedSupported,awarenessSupported,routeSteps,optionalGroup,extraEnabled,canNsis,fresh,ensure,questions,visible,grounds,yes,fields,num,period,minusMonths,validDate,presumption,issues,creditPool,creditRows,creditOutput,candidate,changes,apply,parseEvidence,clone};
+  globalThis.ZGuide={nsisAfterSale,specOptions,specFlow,beginSpec,nsisTarget,answers,financialNeeded,financialIds,purposeUsesPresumption,interestedSupported,awarenessSupported,routeSteps,optionalGroup,extraEnabled,canNsis,fresh,ensure,questions,visible,grounds,yes,fields,num,period,minusMonths,validDate,presumption,issues,creditPool,creditRows,creditOutput,candidate,changes,apply,parseEvidence,clone};
 })();

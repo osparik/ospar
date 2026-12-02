@@ -451,6 +451,7 @@ tr.click{cursor:pointer}
 @media print{.top,.guide-footer,.build-version{display:none!important}}
 
 
+.inline-creditors{border-top:1px solid var(--line);margin-top:24px;padding-top:24px}.inline-creditors h3{font-size:19px}.inline-creditors .evidence-item>.form{margin-top:14px}
 /* Interview sections follow the selected legal argument, without duplicate inputs. */
 .interview-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin-bottom:22px}.interview-heading>div{max-width:740px}.interview-heading>.btn{flex-shrink:0}.guide-body .lead{font-size:15px;line-height:1.6;color:var(--ink-2);margin:10px 0 18px}.interview-section{scroll-margin-top:24px}.interview-section>h2{font-size:23px}.interview-section .question{max-width:900px}.interview-section .question .f+.f{margin-top:14px}.interview-subheading{margin-top:28px;padding-top:24px;border-top:1px solid var(--line);font-size:18px}.shared-proof{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:18px;background:var(--surface-2);border-radius:12px;font-size:15px;line-height:1.6}.optional-facts{margin-top:18px}.optional-facts>summary,.valuation-note>summary{cursor:pointer;color:var(--ink-2);font-size:15px}.valuation-note{margin-top:20px}.valuation-note[open]>summary{margin-bottom:14px}.valuation-summary{margin:20px 0;line-height:1.6}
 @media(max-width:760px){.interview-heading{flex-direction:column;gap:12px}.interview-section>h2{font-size:21px}.shared-proof{align-items:flex-start}.interview-heading>.btn{width:100%}}
@@ -534,7 +535,7 @@ select{appearance:none;padding-right:36px;background-image:url("data:image/svg+x
 <nav class="path" id="path" aria-label="Текущий раздел"></nav>
 <main class="page" id="app"></main>
 </div>
-<footer class="build-version"><span>osparik · версия 2.4.0</span>
+<footer class="build-version"><span>osparik · версия 2.5.0</span>
   <svg class="silver-ornaments holiday-decor" viewBox="0 0 80 90" aria-hidden="true" focusable="false">
     <path d="M20 0v22M47 4v25" stroke="#8c8a9d" stroke-width=".7"/>
     <rect x="16" y="22" width="8" height="5" rx="1.5" fill="#c0bdcf"/><circle cx="20" cy="39" r="15" fill="url(#lavender-ball)"/>
@@ -5187,6 +5188,13 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
   const opts=xs=>xs.map(([id,name])=>({id,name}));
   const yes=opts([['','Не отвечено'],['yes','Да'],['no','Нет'],['unknown','Неизвестно']]);
   const grounds=['unequal','harm','preference','sham'];
+  // Exact choice catalog from docs/user-prompt.md. Legacy answers remain in storage.
+  const specOptions={
+    financial:opts([['','Выберите вариант'],['insolvent','Неплатёжеспособность'],['insufficient','Недостаточность имущества'],['both','Неплатёжеспособность + недостаточность имущества'],['none','Неплатёжеспособности не было']]),
+    purposeBasis:opts([['','Выберите вариант'],['financial','Неплатёжеспособность или её возникновение в результате сделки'],['affiliation','Аффилированность сторон']]),
+    relation:opts([['','Выберите вариант'],['address','Одинаковый адрес регистрации'],['insurance','Оформление страховки после ДКП'],['family','Родственные отношения'],['spouse','Супруги'],['other','Свой вариант']]),
+    creditorFormat:opts([['table','Таблица: кредиторы, обязательства и даты просрочек'],['unpaid','Список неисполненных обязательств'],['overdue','Список кредиторов с просроченной задолженностью']])
+  };
   const questions=[
     {id:'payment',label:'Сколько фактически получено за имущество?',type:'money',grounds:['harm']},
     {id:'financial',label:'Какие признаки финансового состояния установлены?',type:'select',options:opts([['','Не отвечено'],['insolvent','Неплатёжеспособность'],['insufficient','Недостаточность имущества'],['both','Оба признака'],['none','Признаки не установлены'],['unknown','Неизвестно']]),grounds:['harm','preference']},
@@ -5195,11 +5203,12 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     {id:'assets',label:'Стоимость имущества на указанную дату, ₽',type:'money',grounds:['harm','preference'],when:a=>['insufficient','both'].includes(a.financial)},
     {id:'liabilities',label:'Размер обязательств на ту же дату, ₽',type:'money',grounds:['harm','preference'],when:a=>['insufficient','both'].includes(a.financial)},
     {id:'assetList',label:'Какое имущество и какие обязательства учтены?',grounds:['harm','preference'],when:a=>['insufficient','both'].includes(a.financial)},
+    {id:'purposeBasis',label:'Через что подтверждаем цель причинить вред?',type:'select',options:specOptions.purposeBasis,grounds:['harm']},
     {id:'purposeRoute',label:'Как обосновываем цель причинить вред?',type:'select',options:opts([['','Не отвечено'],['direct','Конкретные обстоятельства и прямые доказательства'],['presumption','Совокупность условий законной презумпции'],['both','Презумпция и дополнительные обстоятельства']]),grounds:['harm']},
-    {id:'purpose',label:'Какие действия и обстоятельства указывают на цель причинить вред?',grounds:['harm'],when:a=>['direct','both'].includes(a.purposeRoute)},
+    {id:'purpose',label:'Какие действия и обстоятельства указывают на цель причинить вред?',grounds:['harm'],when:a=>a.purposeBasis==='financial'||['direct','both'].includes(a.purposeRoute)},
     {id:'presumption',label:'Какое дополнительное условие презумпции установлено?',type:'select',options:opts([['','Не выбрано'],['gratuitous','Безвозмездность'],['interested','Заинтересованное лицо по статье 19'],['use','Продолжение владения, пользования или распоряжения'],['concealment','Сокрытие имущества / документов или смена адреса без уведомления кредиторов'],['other','Иное условие — требуется отдельное обоснование']]),grounds:['harm'],when:a=>['presumption','both'].includes(a.purposeRoute)},
     {id:'presumptionFacts',label:'Опишите факты и выполнение условий выбранной презумпции',grounds:['harm'],when:a=>['presumption','both'].includes(a.purposeRoute)},
-    {id:'relation',label:'Какая связь между сторонами установлена?',type:'select',options:opts([['','Не отвечено'],['spouse','Супруги'],['family','Родственники'],['address','Совпадает адрес'],['corporate','Корпоративная связь'],['other','Иная связь'],['none','Связь не установлена'],['unknown','Неизвестно']])},
+    {id:'relation',label:'Чем подтверждается заинтересованность?',type:'select',options:specOptions.relation},
     {id:'relationFacts',label:'Кто с кем связан и чем подтверждается связь?',when:a=>a.relation&&!['none','unknown'].includes(a.relation)},
     {id:'interested',label:'Проверено ли соответствие связи критериям статьи 19?',type:'select',options:yes,when:a=>a.relation&&!['none','unknown'].includes(a.relation)},
     {id:'continuedUse',label:'Должник продолжал пользоваться имуществом или определять его судьбу?',type:'select',options:yes},
@@ -5220,6 +5229,8 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
   ];
   function fresh(){return {step:0,extras:{},answers:{},proofs:{},confirmed:{},evidence:[],creditorIds:[],creditorFormat:'table',dateBasis:'date',statementId:''};}
   function ensure(d){d.guide=Object.assign(fresh(),d.guide||{}); return d.guide;}
+  const specFlow=d=>ensure(d).specFlow===true;
+  function beginSpec(d){ensure(d).specFlow=true;}
   function optionalGroup(id) {
     if (['relation','relationFacts','interested'].includes(id)) return 'relation';
     if (['continuedUse','useFacts'].includes(id)) return 'use';
@@ -5229,30 +5240,37 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
   function extraEnabled(d, group) {
     const w=ensure(d),a=w.answers;
     if (w.extras[group]) return true;
+    if (w.specFlow&&(d.grounds||[]).includes('harm')) return group==='relation'&&(d.grounds||[]).includes('harm')&&a.purposeBasis==='affiliation';
     const harm=(d.grounds||[]).includes('harm');
     const awareness=(d.grounds||[]).some(g=>['harm','preference'].includes(g));
     return group==='relation' && ((harm&&['presumption','both'].includes(a.purposeRoute)&&a.presumption==='interested')||(awareness&&a.awarenessRoute==='interested')) || group==='use'&&harm&&['presumption','both'].includes(a.purposeRoute)&&a.presumption==='use';
   }
   const financialIds=['financial','financialDate','financialTiming','assets','liabilities','assetList'];
   const purposeUsesPresumption=d=>['presumption','both'].includes(ensure(d).answers.purposeRoute);
-  const financialNeeded=d=>(d.grounds||[]).includes('preference') || (d.grounds||[]).includes('harm')&&purposeUsesPresumption(d);
+  const financialNeeded=d=>(d.grounds||[]).includes('preference') || (d.grounds||[]).includes('harm')&&(specFlow(d)||purposeUsesPresumption(d));
   function actionDate(d){const w=ensure(d);return w.dateBasis==='performance'?d.performance.date:w.dateBasis==='contract'?d.contractDate:d.date;}
   function answers(d){const a={...ensure(d).answers};if(financialNeeded(d)&&['insolvent','insufficient','both'].includes(a.financial)&&!a.financialDate)a.financialDate=actionDate(d);return a;}
   function visible(d) {
-    const w=ensure(d),a=answers(d),gs=d.grounds||[];
-    return questions.filter(q=>(!q.grounds||q.grounds.some(g=>gs.includes(g)))
+    const w=ensure(d),a=answers(d),gs=d.grounds||[],spec=w.specFlow&&gs.includes('harm');
+    return questions.filter(q=>(q.id!=='purposeBasis'||spec)
+      &&(!spec||!['purposeRoute','presumption','presumptionFacts','awarenessRoute','awareness','harmKind'].includes(q.id))
+      &&(!spec||q.id!=='purpose'||a.purposeBasis==='financial')
+      &&(!spec||q.id!=='financialTiming'||a.purposeBasis==='financial')
+      &&(!q.grounds||q.grounds.some(g=>gs.includes(g)))
       &&(!financialIds.includes(q.id)||financialNeeded(d))
       &&(q.id!=='financialTiming'||['insolvent','insufficient','both'].includes(a.financial))
       &&(q.id!=='presumptionFacts'||!!a.presumption&&!['interested','use'].includes(a.presumption))
       &&(q.id!=='awareness'||gs.includes('preference')||['direct','circumstances'].includes(a.awarenessRoute))
-      &&(q.id!=='payment'||!gs.includes('unequal')&&a.harmKind==='outflow')
+      &&(q.id!=='payment'||!gs.includes('unequal')&&(spec?a.financial==='none':a.harmKind==='outflow'))
       &&(!optionalGroup(q.id)||extraEnabled(d,optionalGroup(q.id)))&&(!q.when||q.when(a)));
   }
   function routeSteps(d) {
     const gs=d.grounds||[];
-    return [0,1,...(gs.includes('unequal')?[2]:[]),...(gs.some(g=>['harm','preference','sham'].includes(g))?[3]:[]),...(gs.some(g=>['harm','preference'].includes(g))?[4]:[]),5];
+    return [0,1,...(gs.includes('unequal')?[2]:[]),...(gs.some(g=>['harm','preference','sham'].includes(g))?[3]:[]),...((gs.includes('preference')||gs.includes('harm')&&!specFlow(d))?[4]:[]),5];
   }
-  const canNsis=d=>d.object.kind==='vehicle'&&extraEnabled(d,'use')&&ensure(d).answers.continuedUse==='yes';
+  const nsisTarget=d=>extraEnabled(d,'relation')&&ensure(d).answers.relation==='insurance'?'relationFacts':'useFacts';
+  const canNsis=d=>d.object.kind==='vehicle'&&(nsisTarget(d)==='relationFacts'||extraEnabled(d,'use')&&ensure(d).answers.continuedUse==='yes');
+  function nsisAfterSale(d){const date=d.contractDate||d.date;if(!validDate(date))return false;return ensure(d).evidence.some(e=>{const start=e.values?.start||'',parts=start.split('.'),iso=parts.length===3?parts.reverse().join('-'):start;return e.type==='nsis'&&e.factKey==='relationFacts'&&e.confirmed&&e.include&&validDate(iso)&&iso>date;});}
   const num=v=>v===''||v==null||!Number.isFinite(Number(v))?null:Number(v);
   function validDate(s){if(!/^\d{4}-\d{2}-\d{2}$/.test(s||''))return false;const d=new Date(s+'T00:00:00Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===s;}
   function minusMonths(s,n){const [y,m,d]=s.split('-').map(Number);const v=new Date(Date.UTC(y,m-1-n,1));const end=new Date(Date.UTC(v.getUTCFullYear(),v.getUTCMonth()+1,0)).getUTCDate();v.setUTCDate(Math.min(d,end));return v.toISOString().slice(0,10);}
@@ -5268,7 +5286,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
   function proofText(w,id){return String(w.proofs[proofKey(w,id)]||'').trim();}
   function supported(w,id){return !!w.confirmed[proofKey(w,id)]&&!!proofText(w,id);}
   function interestedSupported(d){const w=ensure(d),a=w.answers;return !!(a.relation&&!['none','unknown'].includes(a.relation)&&a.relationFacts?.trim()&&a.interested==='yes'&&supported(w,'relationFacts'));}
-  function awarenessSupported(d){const w=ensure(d),a=w.answers;return a.awarenessRoute==='interested'?interestedSupported(d):['direct','circumstances'].includes(a.awarenessRoute)&&!!a.awareness?.trim()&&supported(w,'awareness');}
+  function awarenessSupported(d){const w=ensure(d),a=w.answers;if(w.specFlow&&(d.grounds||[]).includes('harm'))return a.purposeBasis==='affiliation'&&interestedSupported(d);return a.awarenessRoute==='interested'?interestedSupported(d):['direct','circumstances'].includes(a.awarenessRoute)&&!!a.awareness?.trim()&&supported(w,'awareness');}
   function presumption(d){const w=ensure(d),a=answers(d),date=actionDate(d);
     const financial=['insolvent','insufficient','both'].includes(a.financial)&&validDate(a.financialDate)&&['before','result'].includes(a.financialTiming)&&supported(w,'financial');
     const chronology=validDate(date)&&(a.financialTiming==='before'?a.financialDate<=date:a.financialDate>=date);
@@ -5280,7 +5298,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     const numbers=!['insufficient','both'].includes(a.financial)||(num(a.assets)!=null&&num(a.liabilities)!=null&&num(a.assets)>=0&&num(a.assets)<num(a.liabilities)&&!!a.assetList?.trim()&&supported(w,'assetList'));
     return !!(financial&&chronology&&extra&&numbers);
   }
-  function issues(c,d){const w=ensure(d),a=answers(d),out=[]; const add=(text,step=3)=>{const target=step===3&&(d.grounds||[]).includes('harm')?(/Осведомлённость|осведомлённости/.test(text)?'harm-awareness':/Опишите вред/.test(text)?'harm-result':/цел[ьи]|презумпц|Недостаточность имущества/.test(text)?'harm-purpose':''):'';out.push({text,step,target});};
+  function issues(c,d){const w=ensure(d),a=answers(d),out=[]; const add=(text,step=3)=>{if(w.specFlow&&(d.grounds||[]).includes('harm')&&step===4&&!(d.grounds||[]).includes('preference'))step=3;const target=step===3&&(d.grounds||[]).includes('harm')?(/Осведомлённость|осведомлённости/.test(text)?'harm-awareness':/Опишите вред/.test(text)?'harm-result':/цел[ьи]|презумпц|Недостаточность имущества/.test(text)?'harm-purpose':''):'';out.push({text,step,target});};
     if(!(d.grounds||[]).some(g=>grounds.includes(g)))add('Выберите правовое основание.',0);
     if(!c.number||!c.court||!S().partyName(S().debtorOf(c)))add('Заполните должника, суд и номер дела.',-1);
     if(!d.counterpartyId||!S().partyName(S().counterpartyOf(c,d)))add('Укажите контрагента.',1);
@@ -5298,11 +5316,22 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
       else if(validDate(d.date)&&d.valuation.date!==d.date&&!d.valuation.note?.trim())add('Дата оценки отличается от даты сделки. Поясните, почему оценка применима к условиям на дату сделки.',2);
       if(!a.unequalFacts?.trim())add('Поясните сопоставимость имущества и условий и существенность разницы.',2);
     }
-    if((d.grounds||[]).some(g=>['unequal','harm'].includes(g))&&((d.grounds||[]).includes('unequal')||a.harmKind==='outflow')&&num(a.payment)!=null){
+    if((d.grounds||[]).some(g=>['unequal','harm'].includes(g))&&((d.grounds||[]).includes('unequal')||(w.specFlow?a.financial==='none':a.harmKind==='outflow'))&&num(a.payment)!=null){
       if(num(a.payment)<0)add('Фактически полученная сумма не может быть отрицательной.',(d.grounds||[]).includes('unequal')?2:3);
       if(!supported(w,'payment'))add('Укажите источник сведений о фактической оплате. Без источника сумма не включается в заявление.',(d.grounds||[]).includes('unequal')?2:3);
     }
-    if((d.grounds||[]).includes('harm')){
+    if((d.grounds||[]).includes('harm')&&w.specFlow){
+      if(!['insolvent','insufficient','both','none'].includes(a.financial))add('Выберите, чем подтверждается вред кредиторам.',3);
+      if(['insolvent','insufficient','both'].includes(a.financial)&&!supported(w,'financial'))add('Укажите источник сведений о финансовом состоянии.',3);
+      if(!a.purposeBasis)add('Выберите способ подтверждения цели из ТЗ.',3);
+      if(a.purposeBasis==='financial'&&!['before','result'].includes(a.financialTiming))add('Укажите, была ли неплатёжеспособность на дату сделки или возникла в результате сделки.',3);
+      if(a.purposeBasis==='financial'&&(!a.purpose?.trim()||!supported(w,'purpose')))add('Свяжите финансовое состояние с целью сделки и укажите источник. Сам финансовый признак цель не доказывает.',3);
+      if(a.purposeBasis==='affiliation'&&(!a.relation||!a.relationFacts?.trim()||!supported(w,'relationFacts')))add('Укажите вариант аффилированности, факты и источник.',3);
+      if(a.relation==='insurance'&&a.purposeBasis==='affiliation'&&d.object.kind!=='vehicle')add('Ветка НСИС относится к транспортному средству: проверьте объект сделки.',1);
+      if(!a.harm?.trim()||!supported(w,'harm'))add('Опишите вред: какое имущество выбыло и как сделка повлияла на расчёты с кредиторами.',3);
+      if(!awarenessSupported(d))add('Для п. 2 ст. 61.2 также нужно обосновать осведомлённость контрагента. Дополните соответствующий текст в конструкторе; одного выбранного признака недостаточно.',-2);
+    }
+    if((d.grounds||[]).includes('harm')&&!w.specFlow){
       if(!a.harm||!supported(w,'harm'))add('Опишите вред от сделки и подтвердите его доказательствами.');
       if(!a.purposeRoute)add('Выберите способ обоснования цели причинения вреда.');
       if(['direct','both'].includes(a.purposeRoute)&&(!a.purpose||!supported(w,'purpose')))add('Не подтверждены конкретные обстоятельства цели причинения вреда.');
@@ -5316,6 +5345,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     for(const q of visible(d)){if(!['harm','purpose','awareness','presumptionFacts'].includes(q.id)&&a[q.id]&&a[q.id]!=='unknown'&&a[q.id]!=='none'&&!['date','money','select'].includes(q.type)&&!supported(w,q.id))add(`Не подтверждено: ${q.label}`);}
     if(!w.creditorIds.length&&(d.grounds||[]).some(g=>['harm','preference'].includes(g)))add('Выберите обязательства кредиторов для заявления.',4);
     for(const r of ((d.grounds||[]).some(g=>['harm','preference'].includes(g))?creditRows(c,d):[])){if(r.source==='manual'&&(!r.asOf||num(r.amount)==null))add('У выбранного обязательства не указаны сумма или дата сведений.',4);if(r.source==='okb'&&!r.snapshot)add('По выбранному обязательству ОКБ нет снимка на дату действия.',4); if(r.source==='okb'&&r.snapshot&&r.snapshot!==period(c,d,'harm').date)add('ОКБ содержит сведения на другую дату: проверьте актуальность выбранных сумм.',4);if(r.rtk==='yes'&&(!r.rtkDate||!r.rtkAct))add('Для отметки РТК укажите дату и реквизиты судебного акта.',4);}
+    if(extraEnabled(d,'relation')&&a.relation==='insurance'&&!nsisAfterSale(d))add('Сверьте дату страховки с датой ДКП: оформление после продажи пока не подтверждено распознанными датами.',(d.grounds||[]).includes('harm')?3:2);
     const knownIds=new Set(creditPool(c,d).map(r=>r.id));
     if((d.grounds||[]).some(g=>['harm','preference'].includes(g))&&w.creditorIds.some(id=>!knownIds.has(id)))add('Часть выбранных обязательств отсутствует в текущем отчёте. Проверьте выбор после повторного импорта.',4);
     return [...new Map(out.map(x=>[x.text,x])).values()];
@@ -5325,12 +5355,30 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     return report.concat(c.creditors||[]);
   }
   function creditRows(c,d){return creditPool(c,d).filter(r=>ensure(d).creditorIds.includes(r.id));}
-  function creditOutput(c,d){if(!(d.grounds||[]).some(g=>['harm','preference'].includes(g)))return [];const w=ensure(d);let rows=creditRows(c,d);if(w.creditorFormat==='overdue')rows=rows.filter(r=>num(r.overdue)>0);if(w.creditorFormat==='unpaid')rows=rows.filter(r=>r.source==='manual'?r.unpaid==='yes':num(r.amount)>0);
+  function creditOutput(c,d){if(!(d.grounds||[]).some(g=>['harm','preference'].includes(g)))return [];const w=ensure(d),format=w.specFlow&&(d.grounds||[]).includes('harm')&&w.answers.financial==='none'?'list':w.creditorFormat;let rows=creditRows(c,d);if(format==='overdue')rows=rows.filter(r=>num(r.overdue)>0);if(format==='unpaid')rows=rows.filter(r=>r.source==='manual'?r.unpaid==='yes':num(r.amount)>0);
     const money=v=>num(v)==null?'не установлено':D().money(v)+' ₽';
     const cells=rows.map(r=>[r.name||'Кредитор не указан',[r.number||'—',r.date?'возникло '+D().dateShort(r.date):'',r.due?'срок '+D().dateShort(r.due):''].filter(Boolean).join('; '),money(r.amount),r.since?D().dateShort(r.since):'не установлена',money(r.overdue),r.snapshot||r.asOf||'не указана',r.rtk==='yes'?`Включён: ${r.rtkDate||'дата не указана'}, ${r.rtkAct||'акт не указан'}`:r.rtk==='no'?'Не включён':'Статус РТК не установлен',r.sourceText||'Источник не указан']);
     if(!cells.length)return [];
-    if(w.creditorFormat==='table')return [{kind:'table',id:'guide_creditors',head:['Кредитор','Обязательство','Сумма','Просрочка с','Просрочено','Дата сведений','РТК','Источник'],align:['left','left','right','left','right','left','left','left'],rows:cells}];
+    if(format==='table')return [{kind:'table',id:'guide_creditors',head:['Кредитор','Обязательство','Сумма','Просрочка с','Просрочено','Дата сведений','РТК','Источник'],align:['left','left','right','left','right','left','left','left'],rows:cells}];
     return cells.map(row=>({kind:'p',text:row.join('; ')+'.',align:'justify',blockId:'guide_creditors'}));
+  }
+  function specFacts(d){const w=ensure(d),a=answers(d),lines=[];
+    const fact=(id,label)=>a[id]?.trim()&&supported(w,id)?`${label}: ${a[id]}. Источник: ${proofText(w,id)}.`:'';
+    if(['insolvent','insufficient','both'].includes(a.financial)&&supported(w,'financial')){
+      lines.push(`Обоснование вреда: ${specOptions.financial.find(o=>o.id===a.financial).name.toLowerCase()}. Дата сведений: ${validDate(a.financialDate)?D().dateShort(a.financialDate):'не указана'}. Источник: ${proofText(w,'financial')}.`);
+    }
+    if(['insufficient','both'].includes(a.financial)&&supported(w,'assetList')){
+      lines.push(fact('assetList','Имущество и обязательства'));
+      if(num(a.assets)!=null&&num(a.liabilities)!=null)lines.push(`Имущество: ${D().money(a.assets)} руб.; обязательства: ${D().money(a.liabilities)} руб.`);
+    }
+    if(a.purposeBasis==='financial'){lines.push(fact('purpose','Связь финансового состояния с целью причинения вреда'));if(a.purpose?.trim()&&supported(w,'purpose')&&['before','result'].includes(a.financialTiming))lines.push(a.financialTiming==='before'?'По сведениям заявителя, неплатёжеспособность имелась на дату сделки.':'По сведениям заявителя, неплатёжеспособность возникла в результате сделки.');}
+    if(a.purposeBasis==='affiliation'&&supported(w,'relationFacts')){
+      lines.push('В обоснование цели заявитель указывает на связь сторон. Её обстоятельства и источник приведены ниже.');
+      if(interestedSupported(d))lines.push('Заявитель ссылается на опровержимую презумпцию осведомлённости заинтересованного лица по пункту 2 статьи 61.2.');
+    }
+    if(a.financial==='none'&&a.harm?.trim()&&supported(w,'harm'))lines.push('Вред обосновывается выбытием ликвидного имущества и утратой кредиторами возможности удовлетворить требования за его счёт. Конкретные последствия сделки приведены ниже.');
+    lines.push(fact('harm','Вред кредиторам — результат сделки'));
+    return lines.filter(Boolean).join('\n\n');
   }
   function harmFacts(d){const w=ensure(d),a=answers(d),groups=[];
     const fact=(id,label)=>a[id]&&supported(w,id)?`${label}: ${a[id]}. Источник: ${proofText(w,id)}.`:'';
@@ -5378,11 +5426,11 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     }
     const labels={payment:'Фактически получено, руб.',financial:'Финансовое состояние должника',financialDate:'Дата установления признаков',financialTiming:'Возникновение признаков относительно сделки',assets:'Стоимость имущества, руб.',liabilities:'Размер обязательств, руб.',assetList:'Имущество и обязательства',purposeRoute:'Способ обоснования цели',purpose:'Обстоятельства, подтверждающие цель причинения вреда',presumption:'Дополнительное условие презумпции',presumptionFacts:'Факты, обосновывающие применение презумпции',relation:'Связь сторон',relationFacts:'Обстоятельства связи сторон',interested:'Соответствие критериям статьи 19 проверено',continuedUse:'Продолжение пользования имуществом',useFacts:'Обстоятельства пользования',pledge:'Наличие залога',pledgeFacts:'Сведения о залоге',awarenessRoute:'Способ обоснования осведомлённости',awareness:'Сведения об осведомлённости контрагента',harmKind:'Характер вреда',harm:'Вред и его связь со сделкой',obligation:'Исполненное или обеспеченное обязательство',preferenceKind:'Характер предпочтения',preference:'Обстоятельства предпочтения',intent:'Намерение создать правовые последствия',transfer:'Фактическая передача',settlement:'Фактические расчёты',sham:'Обстоятельства мнимости'};
     const lines=[];
-    if((chosen.includes('unequal')||chosen.includes('harm')&&a.harmKind==='outflow')&&num(a.payment)!=null&&num(a.payment)>=0&&supported(w,'payment'))lines.push('По сведениям заявителя, фактически получено по сделке '+D().money(a.payment)+' руб. Источник: '+proofText(w,'payment')+'.');
-    if(chosen.includes('harm')){const text=harmFacts(d);if(text)lines.push(text);}
+    if((chosen.includes('unequal')||chosen.includes('harm')&&(w.specFlow?a.financial==='none':a.harmKind==='outflow'))&&num(a.payment)!=null&&num(a.payment)>=0&&supported(w,'payment'))lines.push('По сведениям заявителя, фактически получено по сделке '+D().money(a.payment)+' руб. Источник: '+proofText(w,'payment')+'.');
+    if(chosen.includes('harm')){const text=w.specFlow?specFacts(d):harmFacts(d);if(text)lines.push(text);}
     for(const q of visible(d)){
       const coveredByHarm=chosen.includes('harm')&&q.grounds?.includes('harm')&&!(financialIds.includes(q.id)&&!purposeUsesPresumption(d)&&chosen.includes('preference'));
-      if(q.id==='payment'||coveredByHarm)continue;
+      if(q.id==='payment'||coveredByHarm||q.id==='relation'&&a.relation==='insurance'&&!nsisAfterSale(d))continue;
       const val=a[q.id];if(!val||['unknown','none'].includes(val)||!supported(w,q.id))continue;
       const value=q.options?(q.options.find(o=>o.id===val)||{}).name:val;
       lines.push(`${labels[q.id]||q.label}: ${value}. Подтверждение: ${proofText(w,q.id)}.`);
@@ -5418,7 +5466,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     }
     return {type,candidates,hasText:pages.some(p=>String(p.text||'').trim().length>40)};
   }
-  globalThis.ZGuide={answers,financialNeeded,financialIds,purposeUsesPresumption,interestedSupported,awarenessSupported,routeSteps,optionalGroup,extraEnabled,canNsis,fresh,ensure,questions,visible,grounds,yes,fields,num,period,minusMonths,validDate,presumption,issues,creditPool,creditRows,creditOutput,candidate,changes,apply,parseEvidence,clone};
+  globalThis.ZGuide={nsisAfterSale,specOptions,specFlow,beginSpec,nsisTarget,answers,financialNeeded,financialIds,purposeUsesPresumption,interestedSupported,awarenessSupported,routeSteps,optionalGroup,extraEnabled,canNsis,fresh,ensure,questions,visible,grounds,yes,fields,num,period,minusMonths,validDate,presumption,issues,creditPool,creditRows,creditOutput,candidate,changes,apply,parseEvidence,clone};
 })();
 </script>
 <script>/* Guided UI uses the same case/deal objects and existing constructor. */
@@ -5431,9 +5479,10 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
   }
   function question(h,q) {
     const {field,G,d}=h,bind='deal.guide.answers.'+q.id,a=G.answers(d);
+    if(q.id==='relation')q={...q,label:'Чем подтверждается заинтересованность?',options:G.specOptions.relation.concat(a.relation==='corporate'?[{id:'corporate',name:'Корпоративная связь (ранее сохранено)'}]:[])};
     const needsSource=['payment','financial','assetList','purpose','presumptionFacts','relationFacts','useFacts','pledgeFacts','awareness','harm','obligation','preference','sham'].includes(q.id)
       &&(q.id!=='financial'||['insolvent','insufficient','both'].includes(a.financial));
-    return `<div class="question" data-question="${q.id}">${field({label:q.label,bind,value:q.id==='financialDate'?a.financialDate:undefined,type:q.type==='money'?'text':q.type||'textarea',money:q.type==='money',options:q.options,rows:3,placeholder:q.placeholder,hint:q.hint})}${q.id==='useFacts'&&G.canNsis(d)?button('import-nsis','Заполнить из ответа НСИС'):''}${needsSource?proof(h,q.id):''}</div>`;
+    return `<div class="question" data-question="${q.id}">${field({label:q.label,bind,value:q.id==='financialDate'?a.financialDate:undefined,type:q.type==='money'?'text':q.type||'textarea',money:q.type==='money',options:q.options,rows:3,placeholder:q.placeholder,hint:q.hint})}${G.canNsis(d)&&q.id===G.nsisTarget(d)?button('import-nsis','Загрузить ответ НСИС'):''}${needsSource?proof(h,q.id):''}</div>`;
   }
   function extras(h,exclude=[]) {
     const {G,d}=h,groups=[['relation','Заинтересованность'],['pledge','Залог'],['use','Пользование после продажи']].filter(([id])=>!exclude.includes(id));
@@ -5460,49 +5509,40 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
       <p class="hint">Неоплата сама по себе не доказывает неравноценность. Условия сделки и возможность встречного исполнения оцениваются отдельно.</p>
       ${!(d.grounds||[]).some(g=>['harm','preference','sham'].includes(g))?extras(h):''}</div>`;
   }
-  function harmScreen(h){const {G,d,field}=h,a=G.answers(d),qs=G.visible(d),used=new Set(),shared=new Set();
-    const q=(id,change={})=>{const found=qs.find(q=>q.id===id);if(!found)return '';used.add(id);return question(h,{...found,...change});};
-    const group=id=>{shared.add(id);return qs.filter(x=>G.optionalGroup(x.id)===id).map(x=>q(x.id)).join('');};
-    let purpose=q('purposeRoute',{label:'На чём строим доказательство цели?'});
-    purpose+=q('purpose',{placeholder:'Какие действия должника показывают намерение вывести имущество от кредиторов? Укажите даты и участников.'});
-    if(G.purposeUsesPresumption(d)){
-      purpose+=q('presumption',{label:'Какое условие презумпции используем?'});
-      if(a.presumption==='interested')purpose+=group('relation');
-      if(a.presumption==='use')purpose+=group('use');
-      if(a.presumption==='gratuitous'&&d.type!=='donation')purpose+=`<div class="question">${field({label:'Встречное исполнение по условиям сделки',bind:'deal.valuation.gratuitous',type:'select',options:[{id:'false',name:'Предусмотрено'},{id:'true',name:'Не предусмотрено (безвозмездная передача)'}]})}<p class="hint">Неоплата по договору купли-продажи не равна безвозмездности.</p></div>`;
-      purpose+=q('presumptionFacts',{label:a.presumption==='gratuitous'?'Какие условия договора подтверждают безвозмездность?':'Какие факты подтверждают выбранное условие?',placeholder:a.presumption==='concealment'?'Что и когда скрыто, какие документы уничтожены либо когда изменён адрес без уведомления кредиторов?':'Укажите факты и все условия применяемой нормы.'});
-      if(a.presumption==='other')purpose+='<p class="hint">Приложение не подтверждает применимость произвольного условия автоматически. Обоснуйте его в тексте или используйте конкретные обстоятельства цели.</p>';
-      purpose+='<h3 class="interview-subheading">Финансовое состояние</h3>'+G.financialIds.map(id=>q(id,id==='financialDate'?{label:'На какую дату установлено состояние?',hint:'Если другая дата не указана, используется дата оспариваемого действия.'}:{})).join('');
-      purpose+=`<p class="note calm" data-presumption-summary aria-live="polite">${presumptionText(h)}</p>`;
+  function harmScreen(h){const {G,d,c,field,esc}=h,a=G.answers(d),qs=G.visible(d);
+    const q=(id,change={})=>{const found=qs.find(q=>q.id===id);return found?question(h,{...found,...change}):'';};
+    const relation=qs.filter(x=>G.optionalGroup(x.id)==='relation').map(x=>q(x.id,x.id==='relationFacts'?{label:a.relation==='other'?'Свой вариант и подтверждающие обстоятельства':'Какие сведения подтверждают выбранную связь?',placeholder:a.relation==='address'?'Общий адрес и период регистрации сторон':a.relation==='spouse'?'Кто состоял в браке и на какую дату':a.relation==='family'?'Участники и степень родства':'Данные подставятся из НСИС или укажите их вручную'}:{})).join('');
+    let evidence=q('financial',{label:'Чем подтверждается вред кредиторам?',options:G.specOptions.financial.concat(a.financial==='unknown'?[{id:'unknown',name:'Неизвестно (ранее сохранено)'}]:[])});
+    evidence+=['financialDate','assets','liabilities','assetList'].map(id=>q(id)).join('');
+    if(['insolvent','insufficient','both','none'].includes(a.financial))evidence+=creditorsScreen(h,{inline:true,showOkb:['insolvent','both'].includes(a.financial),listOnly:a.financial==='none'});
+    let purpose=q('purposeBasis');
+    if(a.purposeBasis==='financial'){
+      // The timing choice is relevant even when insolvency arose only as a result.
+      const timing=G.questions.find(x=>x.id==='financialTiming');
+      purpose+=question(h,{...timing,label:'Когда возникла неплатёжеспособность?',options:[{id:'',name:'Выберите вариант'},{id:'before',name:'Была на дату сделки'},{id:'result',name:'Возникла в результате сделки'}]});
+      purpose+=q('purpose',{label:'Как финансовое состояние связано с целью сделки?',placeholder:'Укажите обстоятельства сделки и связь с невозможностью рассчитаться с кредиторами.'});
     }
-    let harm=q('harmKind',{label:'За счёт чего кредиторы лишились возможности получить исполнение?'});
-    const hints={outflow:'Какое имущество выбыло, какое возмещение получено и почему оставшегося имущества недостаточно для расчётов?',liability:'Какие обязательства возникли или увеличились, на какую сумму и как это повлияло на расчёты с кредиторами?',claim:'Какое требование утрачено, сколько и с кого можно было получить до сделки?',other:'Что изменилось из-за сделки и как это ухудшило возможность удовлетворить требования кредиторов?'};
-    harm+=q('harm',{label:'В чём вред и как он связан со сделкой?',placeholder:hints[a.harmKind]||hints.other});
-    harm+=q('payment');
-    let awareness=q('awarenessRoute',{label:'Почему контрагент знал или должен был знать о цели должника?'});
-    if(a.awarenessRoute==='interested'){
-      if(shared.has('relation'))awareness+=`<p class="shared-proof">Используются сведения о связи сторон из первого блока. ${button('focus-section','К сведениям о связи', 'data-target="harm-purpose"')}</p>`;
-      else awareness+=group('relation');
-    }
-    awareness+=q('awareness',{label:a.awarenessRoute==='circumstances'?'Какие сведения о долгах или ущемлении кредиторов были доступны контрагенту?':'Что подтверждает знание контрагента на дату сделки?',placeholder:a.awarenessRoute==='circumstances'?'Что контрагент знал или должен был установить, из каких источников и когда?':'Переписка, участие в переговорах или споре, получение документов — укажите даты и содержание.'});
-    if(a.awarenessRoute==='unknown')awareness+='<p class="hint">Сведения о знании не будут утверждаться в заявлении. Черновик можно сохранить и дополнить позже.</p>';
-    let html=`<div class="card interview-section" id="harm-purpose"><h2>1. Цель причинения вреда</h2><p class="lead">Обоснуйте цель конкретными обстоятельствами или условиями законной презумпции.</p>${purpose}</div>
-      <div class="card interview-section" id="harm-result"><h2>2. Вред кредиторам</h2><p class="lead">Нужны последствия именно этой сделки и их связь с возможностью расчётов.</p>${harm}</div>
-      <div class="card interview-section" id="harm-awareness"><h2>3. Осведомлённость контрагента</h2><p class="lead">Проверяем знание на момент сделки. Заинтересованность и прямые доказательства — разные пути.</p>${awareness}</div>`;
-    const remaining=qs.filter(x=>!used.has(x.id)&&!G.optionalGroup(x.id)&&(x.grounds||[]).some(g=>g!=='harm'&&(d.grounds||[]).includes(g)));
-    if(remaining.length)html+=`<div class="card"><h2>Другие выбранные основания</h2>${remaining.map(x=>question(h,x)).join('')}</div>`;
-    html+=`<div class="card">${extras(h,[...shared])}</div>`;
-    return html;
+    if(a.purposeBasis==='affiliation')purpose+=relation;
+    const result=q('harm',{label:'Какой вред причинён в результате сделки?',placeholder:a.financial==='none'?'Какое ликвидное имущество выбыло из конкурсной массы и какие кредиторы утратили возможность получить удовлетворение за его счёт?':'Что изменилось в имуществе или обязательствах должника и как это повлияло на расчёты с кредиторами?'});
+    let html=`<div class="card interview-section" id="harm-evidence"><h2>1. Вред кредиторам</h2>${evidence}</div>
+      <div class="card interview-section" id="harm-period"><h2>2. Период подозрительности</h2><p>${esc(G.period(c,d,'harm').text)}</p><p class="hint">Даты уже взяты из сведений о сделке и деле. Период добавляется в заявление автоматически.</p></div>
+      <div class="card interview-section" id="harm-purpose"><h2>3. Цель причинить вред</h2>${purpose}</div>
+      <div class="card interview-section" id="harm-result"><h2>4. Вред кредиторам — результат сделки</h2>${result}${q('payment')}</div>`;
+    if((d.grounds||[]).some(g=>['preference','sham'].includes(g))){const other=qs.filter(q=>q.grounds?.some(g=>g!=='harm'&&(d.grounds||[]).includes(g))&&!G.financialIds.includes(q.id));html+=`<div class="card">${other.map(q=>question(h,q)).join('')}</div>`;}
+    return html+`<div class="card">${extras(h,a.purposeBasis==='affiliation'?['relation']:[])}</div>`;
   }
   function evidenceList(h){const {d,G,esc,attr}=h;return G.ensure(d).evidence.map(e=>`<article class="evidence-item"><b>${esc(e.name)}</b><p>${esc(e.summary)}</p><p class="m">${e.confirmed?'Проверено сотрудником':'Не подтверждено'} · ${esc(e.type)}</p><label class="chk"><input type="checkbox" data-bind="deal.guide.evidence.${d.guide.evidence.indexOf(e)}.include" ${e.include?'checked':''}>Упомянуть в заявлении</label>${button('edit-evidence','Изменить',`data-id="${attr(e.id)}"`)}</article>`).join('');}
-  function screen(h){const {c,d,S,D,G,esc,field}=h,w=G.ensure(d);const activeSteps=G.routeSteps(d);const step=activeSteps.includes(Number(w.step))?Number(w.step):0;const position=activeSteps.indexOf(step);let body='';
+  function creditorsScreen(h,options={}){const {c,d,S,D,G,esc,field}=h,w=G.ensure(d),pool=G.creditPool(c,d);
+    return `<div class="${options.inline?'inline-creditors':'card'}"><h3>Кредиторы и обязательства</h3><p class="lead">Выберите строки для этой сделки. Сведения дела остаются общими для всех сделок.</p><div class="mode-bar">${options.showOkb!==false?'<button class="btn" data-act="import-okb">Загрузить ОКБ</button>':''}${button('add-creditor','Добавить обязательство')}</div>${options.listOnly?'<p class="hint">В заявление будет включён список выбранных кредиторов с отметками РТК.</p>':field({label:'Как включить кредиторов в заявление',bind:'deal.guide.creditorFormat',type:'select',options:G.specOptions.creditorFormat})}<div class="credit-list">${pool.map(r=>`<article class="evidence-item"><label class="chk"><input type="checkbox" data-arr="deal.guide.creditorIds" value="${h.attr(r.id)}" ${w.creditorIds.includes(r.id)?'checked':''}><b>${esc(r.name||'Кредитор не указан')}</b></label><p>${esc(r.number||'Без номера')} · ${r.amount==null||r.amount===''?'Сумма не установлена':esc(D.money(r.amount))+' ₽'}</p><p class="m">${esc(r.sourceText||'Источник не указан')} · дата сведений: ${esc(r.snapshot||r.asOf||'не установлена')} · ${r.rtk==='yes'?'Включён в РТК':r.rtk==='no'?'Не включён в РТК':'Статус РТК не установлен'}</p>${options.listOnly?`<label class="chk"><input type="checkbox" data-guide-rtk="${h.attr(r.id)}" ${r.rtk==='yes'?'checked':''}>Включён в РТК</label>${r.rtk==='yes'&&r.source!=='okb'?`<div class="form">${field({label:'Дата включения в РТК',bind:'case.creditors.'+c.creditors.findIndex(x=>x.id===r.id)+'.rtkDate',type:'date'})}${field({label:'Судебный акт о включении',bind:'case.creditors.'+c.creditors.findIndex(x=>x.id===r.id)+'.rtkAct'})}</div>`:''}`:''}${button(r.source==='okb'?'copy-creditor':'edit-creditor',r.source==='okb'?'Уточнить сведения / РТК':'Редактировать',`data-id="${h.attr(r.id)}"`)}</article>`).join('')||'<p>Добавьте кредиторов вручную или загрузите отчёт ОКБ.</p>'}</div><p class="hint">Суммы ОКБ относятся к дате снимка. Отсутствие снимка не означает отсутствия долга. При уточнении создаётся ручная запись, которая заменяет выбранную строку только в этой сделке.</p></div>`;
+  }
+  function screen(h){const {c,d,S,D,G,esc,field}=h,w=G.ensure(d);if((d.grounds||[]).includes('harm'))G.beginSpec(d);const activeSteps=G.routeSteps(d);const step=activeSteps.includes(Number(w.step))?Number(w.step):0;const position=activeSteps.indexOf(step);let body='';
     if(step===0)body=`<div class="card"><h2>По каким основаниям оспариваем?</h2><p class="lead">Можно выбрать несколько. Для каждого появятся нужные вопросы.</p><div class="ground-grid">${D.GROUNDS.filter(g=>G.grounds.includes(g.id)).map(g=>`<label class="ground-option"><input type="checkbox" data-guide-ground="${g.id}" ${(d.grounds||[]).includes(g.id)?'checked':''}><span><strong>${esc(g.law)}</strong><br>${esc(g.name)}</span></label>`).join('')}</div><p class="hint">Заинтересованность и осведомлённость уточняются в обстоятельствах. Ранее выбранные сведения сохранены.</p></div>`;
     if(step===1)body=h.dealMainTab(d,{priceInValuation:(d.grounds||[]).includes('unequal')})+h.dealPartiesTab(c,d)+h.dealObjectTab(d)+`<div class="card"><h3>Период оспаривания</h3><details><summary>Изменить дату для расчёта</summary>${field({label:'Дата для проверки периода',bind:'deal.guide.dateBasis',type:'select',options:[{id:'date',name:'Дата сделки'},{id:'contract',name:'Дата договора'},{id:'performance',name:'Дата исполнения'}]})}${field({label:'Дата исполнения',bind:'deal.performance.date',type:'date'})}</details>${c.caseStartDate?'':field({label:'Дата принятия заявления о банкротстве',bind:'case.caseStartDate',type:'date'})}<p class="hint">Дата принятия заявления отличается от даты признания банкротом.</p>${(d.grounds||[]).filter(g=>G.grounds.includes(g)).map(g=>`<p>${esc(D.GROUNDS.find(x=>x.id===g).law)}: ${esc(G.period(c,d,g).text)}</p>`).join('')}</div>`;
     if(step===2)body=unequalScreen(h);
     if(step===3){body=(d.grounds||[]).includes('harm')?harmScreen(h):`<div class="card"><h2>Обстоятельства вашей сделки</h2>${G.visible(d).filter(q=>!G.optionalGroup(q.id)).map(q=>question(h,q)).join('')}${extras(h)}</div>`;}
-    if(step===4){const pool=G.creditPool(c,d);body=`<div class="card"><h2>Кредиторы и обязательства</h2><p class="lead">Выберите строки для этой сделки. Сведения дела остаются общими для всех сделок.</p><div class="mode-bar"><button class="btn" data-act="import-okb">Загрузить ОКБ</button>${button('add-creditor','Добавить обязательство')}</div>${field({label:'Как включить в заявление',bind:'deal.guide.creditorFormat',type:'select',options:[{id:'table',name:'Таблица обязательств и просрочек'},{id:'unpaid',name:'Список неисполненных обязательств'},{id:'overdue',name:'Кредиторы с просроченной задолженностью'}]})}<div class="credit-list">${pool.map(r=>`<article class="evidence-item"><label class="chk"><input type="checkbox" data-arr="deal.guide.creditorIds" value="${h.attr(r.id)}" ${w.creditorIds.includes(r.id)?'checked':''}><b>${esc(r.name||'Кредитор не указан')}</b></label><p>${esc(r.number||'Без номера')} · ${r.amount==null||r.amount===''?'Сумма не установлена':esc(D.money(r.amount))+' ₽'}</p><p class="m">${esc(r.sourceText||'Источник не указан')} · дата сведений: ${esc(r.snapshot||r.asOf||'не установлена')} · ${r.rtk==='yes'?'Включён в РТК':r.rtk==='no'?'Не включён в РТК':'Статус РТК не установлен'}</p>${button(r.source==='okb'?'copy-creditor':'edit-creditor',r.source==='okb'?'Уточнить сведения / РТК':'Редактировать',`data-id="${h.attr(r.id)}"`)}</article>`).join('')||'<p>Добавьте кредиторов вручную или загрузите отчёт ОКБ.</p>'}</div><p class="hint">Суммы ОКБ относятся к дате снимка. Отсутствие снимка не означает отсутствия долга. При уточнении создаётся ручная запись, которая заменяет выбранную строку только в этой сделке.</p></div>`;}
-    if(step===5){const warnings=G.issues(c,d),patches=G.candidate(c,d);body=`<div class="card"><h2>Проверка позиции</h2><p class="lead">${warnings.length?'Нужно проверить '+warnings.length+' пунктов. Черновик можно сформировать уже сейчас.':'Основные сведения заполнены. Проверьте текст перед использованием.'}</p>${warnings.map(x=>`<div class="review-warning"><span>${esc(x.text)}</span>${x.step<0?`<button class="linkbtn" data-go="#/case/${c.id}">К делу</button>`:button('step','Исправить',`data-step="${x.step}" data-target="${x.target||''}"`)}</div>`).join('')}<div class="mode-bar">${w.statementId&&S.findStatement(d,w.statementId)?button('update','Обновить заявление'):button('generate','Создать заявление')}<button class="btn" data-go="#/builder/${c.id}/${d.id}">Конструктор</button></div><p class="hint">Новая сборка создаёт отдельный документ. Ваши блоки и свободные тексты сохраняются.</p></div><div class="card"><h3>Текст заявления</h3>${Object.entries(patches).filter(([,t])=>t).map(([id,text])=>`<details><summary>${esc((D.BLOCKS.find(b=>b.id===id)||{}).name||'Подтверждённые обстоятельства')}</summary><p class="proposed-text">${esc(S.render(text,S.context(h.db,c,d,'statement'),false))}</p></details>`).join('')}</div>`;}
-    return `<div class="guide-head"><span class="eyebrow">ПОМОЩНИК СОЗДАНИЯ ЗАЯВЛЕНИЯ</span><h1>${esc(S.partyShort(S.debtorOf(c))||'Новое дело')}</h1><p>${esc(c.number||'Номер дела не указан')} · ${esc(S.dealTypeName(d))}</p><div class="mode-bar"><button class="btn" data-go="#/case/${c.id}">Сведения о деле</button><button class="btn pri" data-go="#/builder/${c.id}/${d.id}">Конструктор</button></div></div><nav class="guide-steps" aria-label="Шаги создания заявления">${activeSteps.map((i)=>{const label=i===3&&(d.grounds||[]).includes('harm')?'Цель, вред и знание':steps[i];return `<button class="${i===step?'active':''}" data-guide="step" data-step="${i}" ${i===step?'aria-current="step"':''}><span>${activeSteps.indexOf(i)+1}</span>${label}</button>`;}).join('')}</nav><div class="guide-body">${body}</div><div class="guide-footer">${position?button('step','Назад',`data-step="${activeSteps[position-1]}"`):'<span></span>'}<span class="m">Шаг ${position+1} из ${activeSteps.length} · автосохранение</span>${position<activeSteps.length-1?button('step','Продолжить',`data-step="${activeSteps[position+1]}"`):''}</div>`;
+    if(step===4)body=creditorsScreen(h);
+    if(step===5){const warnings=G.issues(c,d),patches=G.candidate(c,d);body=`<div class="card"><h2>Проверка позиции</h2><p class="lead">${warnings.length?'Нужно проверить '+warnings.length+' пунктов. Черновик можно сформировать уже сейчас.':'Основные сведения заполнены. Проверьте текст перед использованием.'}</p>${warnings.map(x=>`<div class="review-warning"><span>${esc(x.text)}</span>${x.step===-2?`<button class="linkbtn" data-go="#/builder/${c.id}/${d.id}">К конструктору</button>`:x.step<0?`<button class="linkbtn" data-go="#/case/${c.id}">К делу</button>`:button('step','Исправить',`data-step="${x.step}" data-target="${x.target||''}"`)}</div>`).join('')}<div class="mode-bar">${w.statementId&&S.findStatement(d,w.statementId)?button('update','Обновить заявление'):button('generate','Создать заявление')}<button class="btn" data-go="#/builder/${c.id}/${d.id}">Конструктор</button></div><p class="hint">Новая сборка создаёт отдельный документ. Ваши блоки и свободные тексты сохраняются.</p></div><div class="card"><h3>Текст заявления</h3>${Object.entries(patches).filter(([,t])=>t).map(([id,text])=>`<details><summary>${esc((D.BLOCKS.find(b=>b.id===id)||{}).name||'Подтверждённые обстоятельства')}</summary><p class="proposed-text">${esc(S.render(text,S.context(h.db,c,d,'statement'),false))}</p></details>`).join('')}</div>`;}
+    return `<div class="guide-head"><span class="eyebrow">ПОМОЩНИК СОЗДАНИЯ ЗАЯВЛЕНИЯ</span><h1>${esc(S.partyShort(S.debtorOf(c))||'Новое дело')}</h1><p>${esc(c.number||'Номер дела не указан')} · ${esc(S.dealTypeName(d))}</p><div class="mode-bar"><button class="btn" data-go="#/case/${c.id}">Сведения о деле</button><button class="btn pri" data-go="#/builder/${c.id}/${d.id}">Конструктор</button></div></div><nav class="guide-steps" aria-label="Шаги создания заявления">${activeSteps.map((i)=>{const label=i===3&&(d.grounds||[]).includes('harm')?'Обстоятельства по п. 2':steps[i];return `<button class="${i===step?'active':''}" data-guide="step" data-step="${i}" ${i===step?'aria-current="step"':''}><span>${activeSteps.indexOf(i)+1}</span>${label}</button>`;}).join('')}</nav><div class="guide-body">${body}</div><div class="guide-footer">${position?button('step','Назад',`data-step="${activeSteps[position-1]}"`):'<span></span>'}<span class="m">Шаг ${position+1} из ${activeSteps.length} · автосохранение</span>${position<activeSteps.length-1?button('step','Продолжить',`data-step="${activeSteps[position+1]}"`):''}</div>`;
   }
   function gapText(h){const v=h.S.valueGap(h.d);if(!v||v.price==null)return 'Для сравнения укажите цену и рыночную стоимость. Неизвестная цена не считается нулевой.';
     if(v.price<0||v.market<=0)return 'Проверьте суммы: цена не может быть отрицательной, рыночная стоимость должна быть положительной.';
@@ -5515,7 +5555,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     const fields=[['name','Кредитор'],['number','Номер обязательства'],['date','Дата возникновения','date'],['due','Срок исполнения','date'],['amount','Размер обязательства, ₽'],['overdue','Просроченная сумма, ₽'],['since','Дата начала просрочки','date'],['asOf','Дата сведений','date'],['sourceText','Источник, реквизиты, страница'],['rtkDate','Дата включения в РТК','date'],['rtkAct','Реквизиты судебного акта о включении']];
     h.openModal(`<h3>Обязательство кредитора</h3><div class="form">${fields.map(([key,label,type])=>`<label class="f"><span class="lb">${label}</span><input data-credit="${key}" type="${type||'text'}" value="${attr(v[key]??'')}"></label>`).join('')}${[['rtk','Включён в РТК'],['unpaid','Обязательство не исполнено']].map(([key,label])=>`<label class="f"><span class="lb">${label}</span><select data-credit="${key}">${[['unknown','Не установлено'],['yes','Да'],['no','Нет']].map(([value,name])=>`<option value="${value}" ${v[key]===value?'selected':''}>${name}</option>`).join('')}</select></label>`).join('')}</div><div class="modal-actions"><button class="btn" data-act="modal-close">Отмена</button><button class="btn pri" id="credit-save">Сохранить</button></div>`,(root,close)=>{root.querySelector('#credit-save').onclick=()=>{for(const el of root.querySelectorAll('[data-credit]'))v[el.dataset.credit]=el.value.trim();if(!v.name)return h.note('Укажите кредитора.');for(const key of ['amount','overdue']){v[key]=String(v[key]??'').replace(/\s/g,'').replace(',','.');if(v[key]!==''&&(G.num(v[key])==null||G.num(v[key])<0))return h.note('Проверьте суммы.');}const at=c.creditors.findIndex(x=>x.id===v.id);if(at<0)c.creditors.push(v);else c.creditors[at]=v;if(isCopy)d.guide.creditorIds=d.guide.creditorIds.filter(id=>id!==source.id);if(!d.guide.creditorIds.includes(v.id))d.guide.creditorIds.push(v.id);if(!h.saveNow())return;close();h.render();};});
   }
-  async function importEvidence(h,type){if(type==='nsis'&&!h.G.canNsis(h.d))return;const file=await h.pickFile(type==='nsis'?'.pdf':'.docx,.pdf');if(!file)return;let pages;if(file.name.toLowerCase().endsWith('.docx')&&type==='valuation')pages=[{num:1,text:await h.IMP.readDocx(new Uint8Array(await file.arrayBuffer()))}];else if(file.name.toLowerCase().endsWith('.pdf'))pages=await h.pdfPages(file);else throw Error('Неподдерживаемый формат.');const parsed=h.G.parseEvidence(pages,type);if(!parsed.hasText)throw Error('В файле нет доступного текста. PDF-сканы пока не распознаются; добавьте доказательство вручную.');if(type==='nsis'&&!parsed.candidates.some(c=>['policy','start','owner','insured','drivers'].includes(c.key)))throw Error('Не удалось распознать сведения о страховании в этом PDF. Данные не добавлены.');if(type==='valuation'&&!parsed.candidates.some(c=>c.key==='marketValue'))throw Error('Рыночная стоимость в документе не распознана. Данные сделки не изменены.');evidenceModal(h,{id:h.S.uid(),type,name:file.name,confirmed:false,include:false,values:{},summary:''},parsed);}
+  async function importEvidence(h,type){if(type==='nsis'&&!h.G.canNsis(h.d))return;const file=await h.pickFile(type==='nsis'?'.pdf':'.docx,.pdf');if(!file)return;let pages;if(file.name.toLowerCase().endsWith('.docx')&&type==='valuation')pages=[{num:1,text:await h.IMP.readDocx(new Uint8Array(await file.arrayBuffer()))}];else if(file.name.toLowerCase().endsWith('.pdf'))pages=await h.pdfPages(file);else throw Error('Неподдерживаемый формат.');const parsed=h.G.parseEvidence(pages,type);if(!parsed.hasText)throw Error('В файле нет доступного текста. PDF-сканы пока не распознаются; добавьте доказательство вручную.');if(type==='nsis'&&!parsed.candidates.some(c=>['policy','start','owner','insured','drivers'].includes(c.key)))throw Error('Не удалось распознать сведения о страховании в этом PDF. Данные не добавлены.');if(type==='valuation'&&!parsed.candidates.some(c=>c.key==='marketValue'))throw Error('Рыночная стоимость в документе не распознана. Данные сделки не изменены.');evidenceModal(h,{id:h.S.uid(),type,factKey:type==='nsis'?h.G.nsisTarget(h.d):'',name:file.name,confirmed:false,include:false,values:{},summary:''},parsed);}
   function evidenceModal(h,e,parsed){const {G,esc,attr,d}=h;const fs=(G.fields[e.type]||[]).filter(f=>!parsed||parsed.candidates.some(c=>c.key===f.id));h.openModal(`<h3>Проверьте доказательство</h3><p class="hint">При нескольких объектах выбирайте значения одного объекта. Новая загрузка добавляет отдельное доказательство; заменяются только явно выбранные поля сделки.</p><label class="f"><span class="lb">Название и реквизиты</span><input id="ev-name" value="${attr(e.name)}"></label>${fs.map(f=>{const candidates=parsed?parsed.candidates.filter(x=>x.key===f.id):[];const value=e.values&&e.values[f.id]|| (candidates.length===1?candidates[0].value:'');return `<label class="f"><span class="lb">${esc(f.name)}</span>${candidates.length>1?`<select data-candidate="${f.id}"><option value="">Выбрать найденное значение</option>${candidates.map((v,i)=>`<option value="${i}">${esc(v.value)} · стр. ${v.page}</option>`).join('')}</select>`:''}<input data-ev="${f.id}" value="${attr(value)}"></label>${candidates.length?`<details><summary>Показать фрагменты источника</summary>${candidates.map(v=>`<p class="hint">Стр. ${v.page}: ${esc(v.excerpt)}</p>`).join('')}</details>`:''}`;}).join('')}<details ${e.type==='manual'?'open':''}><summary>Комментарий к документу</summary><textarea id="ev-summary" rows="3">${esc(e.summary||'')}</textarea></details>${e.type==='valuation'?'<input id="ev-apply" type="checkbox" checked hidden><p class="hint">Кнопка «Применить» подставит стоимость и реквизиты в сделку.</p>':''}${e.type==='nsis'?'<p class="note calm">Сверьте VIN и госномер с объектом сделки. Роль страхователя не означает владение автомобилем. При нескольких полисах добавьте отдельные доказательства.</p>':''}<div class="modal-actions"><button class="btn" data-act="modal-close">Отмена</button><button class="btn pri" id="ev-save">Применить</button></div>`,(root,close)=>{
       for(const sel of root.querySelectorAll('[data-candidate]'))sel.onchange=()=>{const list=parsed.candidates.filter(x=>x.key===sel.dataset.candidate);if(sel.value!=='')root.querySelector(`[data-ev="${sel.dataset.candidate}"]`).value=list[Number(sel.value)].value;};
       root.querySelector('#ev-save').onclick=()=>{const values={};for(const el of root.querySelectorAll('[data-ev]'))values[el.dataset.ev]=el.value.trim();const name=root.querySelector('#ev-name').value.trim(),summary=root.querySelector('#ev-summary').value.trim();if(!name)return h.note('Укажите название.');if(e.type==='nsis'&&!['policy','start','owner','insured','drivers'].some(k=>values[k]))return h.note('Выберите распознанные сведения о страховании.');if(e.type==='valuation'&&!values.marketValue)return h.note('Выберите рыночную стоимость из документа.');if(e.type==='nsis'&&values.vin&&d.object.vin&&values.vin.toUpperCase()!==d.object.vin.toUpperCase())return h.note('VIN не совпадает с объектом сделки. Проверьте выбранный документ.');if(e.type==='nsis'&&values.plate&&d.object.plate&&values.plate.replace(/\s/g,'').toUpperCase()!==d.object.plate.replace(/\s/g,'').toUpperCase())return h.note('Госномер не совпадает с объектом сделки. Проверьте сведения.');if(e.type==='valuation'&&root.querySelector('#ev-apply').checked&&values.marketValue&&(G.num(values.marketValue)==null||G.num(values.marketValue)<0))return h.note('Проверьте рыночную стоимость.');
@@ -5523,7 +5563,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
         const sourcePages=[...new Set(locations.map(v=>v.page))];
         const result=Object.assign({},e,{name,values,locations,page:sourcePages.join(', '),summary:summary||fs.filter(f=>values[f.id]).map(f=>`${f.name}: ${values[f.id]}`).join('; '),confirmed:true,include:true});const w=G.ensure(d),at=w.evidence.findIndex(x=>x.id===e.id);if(at<0)w.evidence.push(result);else w.evidence[at]=result;
         if(e.type==='valuation'&&root.querySelector('#ev-apply').checked){if(values.marketValue)d.valuation.marketValue=values.marketValue;d.valuation.decision=values.decision||name;if(values.valuationDate){const parts=values.valuationDate.split('.');const iso=parts.length===3?parts.reverse().join('-'):values.valuationDate;if(G.validDate(iso))d.valuation.date=iso;}w.proofs.valuation=[d.valuation.decision,name,result.page?'стр. '+result.page:''].filter((x,i,all)=>x&&all.indexOf(x)===i).join('; ');w.confirmed.valuation=true;}
-        if(e.type==='nsis'){w.answers.useFacts='Согласно ответу НСИС: '+result.summary;w.proofs.useFacts=name+(result.page?', стр. '+result.page:'');w.confirmed.useFacts=true;}
+        if(e.type==='nsis'){const key=e.factKey||G.nsisTarget(d);w.answers[key]='Согласно ответу НСИС: '+result.summary;w.proofs[key]=name+(result.page?', стр. '+result.page:'');w.confirmed[key]=true;}
         let doc=d.documents.find(x=>x.evidenceId===e.id);if(!doc){doc=h.S.newDocument();doc.evidenceId=e.id;d.documents.push(doc);}doc.name=name;doc.type='other';doc.description=result.summary;doc.file=name;
         if(!h.saveNow())return;close();h.render();};});
   }
@@ -5539,7 +5579,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     const changes=G.changes(st,patches);h.openModal(`<h3>${existing?'Обновление заявления':'Новое заявление'}</h3><p class="lead">${existing?'Выберите фрагменты для замены. Ручные правки отмечены; они не выбраны автоматически.':'Создаётся отдельный документ. Существующие заявления сохраняются.'}</p>${changes.map(x=>`<details class="merge-row"><summary><label><input type="checkbox" data-merge="${x.id}" ${x.conflict?'':'checked'}> ${esc((h.D.BLOCKS.find(b=>b.id===x.id)||{}).name||'Подтверждённые обстоятельства')}${x.conflict?' — есть ручные правки':''}</label></summary><p class="m">Текущий текст</p><pre>${esc(x.old||'Стандартный блок / отсутствует')}</pre><p class="m">Предложение</p><pre>${esc(x.text||'Исключить из новой сборки')}</pre></details>`).join('')}<label class="chk"><input type="checkbox" id="merge-credits" checked>Обновить выбранный список кредиторов</label><p class="hint">Будет сохранена версия перед обновлением. Проверка: ${G.issues(c,d).length} замечаний. Черновик можно скачать из конструктора.</p><div class="modal-actions"><button class="btn" data-act="modal-close">Отмена</button><button class="btn pri" id="merge-save">${existing?'Применить выбранное':'Создать и открыть конструктор'}</button></div>`,(root,close)=>{root.querySelector('#merge-save').onclick=()=>{const ids=[...root.querySelectorAll('[data-merge]:checked')].map(el=>el.dataset.merge);if(existing)S.saveVersion(db,c,d,st,'перед обновлением из помощника');const creditItems=G.clone(st.guide.creditItems||[]);G.apply(st,patches,ids,c,d);if(!root.querySelector('#merge-credits').checked)st.guide.creditItems=creditItems;let cr=st.blocks.find(b=>b.id==='guide_creditors');if(!cr){cr={id:'guide_creditors',order:st.blocks.length,text:'',enabled:true};st.blocks.push(cr);}if(!existing){st.blocks.sort((a,b)=>{const priority=id=>id==='guide_facts'?8.1:id==='guide_creditors'?8.2:id==='attachments'?99:id==='sign'?100:(h.D.BLOCKS.findIndex(x=>x.id===id));return priority(a.id)-priority(b.id);});st.blocks.forEach((b,i)=>b.order=i);d.statements.push(st);}if(!h.saveNow())return;close();h.go('#/builder/'+c.id+'/'+d.id+'/'+st.id);h.render();};});
   }
   async function action(btn,h){const {G,d,c}=h;switch(btn.dataset.guide){case 'focus-section':document.getElementById(btn.dataset.target)?.scrollIntoView?.({behavior:'smooth',block:'start'});break;case 'add-extra':G.ensure(d).extras[btn.dataset.id]=true;h.saveNow();h.render();break;case 'step':G.ensure(d).step=Number(btn.dataset.step);h.saveNow();h.render();if(btn.dataset.target)document.getElementById(btn.dataset.target)?.scrollIntoView?.({block:'start'});else window.scrollTo(0,0);break;case 'add-creditor':creditorModal(h);break;case 'edit-creditor':case 'copy-creditor':creditorModal(h,G.creditPool(c,d).find(x=>x.id===btn.dataset.id));break;case 'import-valuation':await importEvidence(h,'valuation');break;case 'import-nsis':await importEvidence(h,'nsis');break;case 'manual-evidence':evidenceModal(h,{id:h.S.uid(),type:'manual',name:'',summary:'',values:{}});break;case 'edit-evidence':evidenceModal(h,G.clone(d.guide.evidence.find(e=>e.id===btn.dataset.id)));break;case 'generate':generate(h,false);break;case 'update':generate(h,true);break;}}
-  function change(el,h){const w=h.G.ensure(h.d);if(el.dataset.proofKind){w.proofs[el.dataset.proofKind]=el.value+': ';w.confirmed[el.dataset.proofKind]=false;h.saveNow();h.render();return true;}if(el.dataset.guideGround){const set=new Set(h.d.grounds||[]);el.checked?set.add(el.dataset.guideGround):set.delete(el.dataset.guideGround);h.S.setGrounds(h.d,[...set]);h.saveNow();h.render();return true;}if(el.dataset.guideProof){const e=w.evidence.find(x=>x.id===el.value);if(e){w.proofs[el.dataset.guideProof]=e.name+(e.summary?'; '+e.summary:'');w.confirmed[el.dataset.guideProof]=false;}h.saveNow();h.render();return true;}return false;}
+  function change(el,h){const w=h.G.ensure(h.d);if(el.dataset.guideRtk){let row=h.c.creditors.find(x=>x.id===el.dataset.guideRtk);if(!row){const source=h.G.creditPool(h.c,h.d).find(x=>x.id===el.dataset.guideRtk);if(!source)return true;row={...source,id:h.S.uid(),source:'manual',asOf:source.snapshot,rtkDate:'',rtkAct:''};h.c.creditors.push(row);w.creditorIds=w.creditorIds.map(id=>id===source.id?row.id:id);}row.rtk=el.checked?'yes':'no';h.saveNow();h.render();return true;}if(el.dataset.proofKind){w.proofs[el.dataset.proofKind]=el.value+': ';w.confirmed[el.dataset.proofKind]=false;h.saveNow();h.render();return true;}if(el.dataset.guideGround){const set=new Set(h.d.grounds||[]);el.checked?set.add(el.dataset.guideGround):set.delete(el.dataset.guideGround);h.S.setGrounds(h.d,[...set]);h.saveNow();h.render();return true;}if(el.dataset.guideProof){const e=w.evidence.find(x=>x.id===el.value);if(e){w.proofs[el.dataset.guideProof]=e.name+(e.summary?'; '+e.summary:'');w.confirmed[el.dataset.guideProof]=false;}h.saveNow();h.render();return true;}return false;}
   globalThis.ZGuideUI={screen,action,change,refresh};
 })();
 </script>
@@ -6147,6 +6187,9 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
 
   function setPath(path, value) {
     const r = resolve(path);
+    if (r && path==='deal.guide.answers.relation' && r.obj[r.key]!==value && currentDeal()) {
+      const w=G.ensure(currentDeal());w.answers.interested='';w.confirmed.relationFacts=false;
+    }
     if (r) r.obj[r.key] = value;
     const match = /^deal\.guide\.(?:answers|proofs)\.([^.]+)$/.exec(path);
     if (match && currentDeal()) {

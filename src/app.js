@@ -117,6 +117,9 @@
 
   function setPath(path, value) {
     const r = resolve(path);
+    if (r && path==='deal.guide.answers.relation' && r.obj[r.key]!==value && currentDeal()) {
+      const w=G.ensure(currentDeal());w.answers.interested='';w.confirmed.relationFacts=false;
+    }
     if (r) r.obj[r.key] = value;
     const match = /^deal\.guide\.(?:answers|proofs)\.([^.]+)$/.exec(path);
     if (match && currentDeal()) {
