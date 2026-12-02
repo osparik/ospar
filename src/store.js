@@ -192,21 +192,25 @@
 
   /* ================= загрузка и сохранение ================= */
 
+  const savedRaw=new WeakMap(),savedData=new WeakMap();
+  let lastRaw=null,saveFailure='';
+  function remember(db,raw){savedRaw.set(db,raw);savedData.set(db,JSON.stringify(db));lastRaw=raw;return db;}
   function load() {
-    let raw = null;
-    try { raw = localStorage.getItem(KEY); } catch (e) { /* приватный режим */ }
-    if (!raw) return newDb();
-    try {
-      const db = JSON.parse(raw);
-      return db && db.cases ? migrate(db) : newDb();
-    } catch (e) {
-      return newDb();
-    }
+    let raw=null;
+    try { raw=localStorage.getItem(KEY); } catch(e) { /* private mode */ }
+    let db;
+    try { const value=JSON.parse(raw);db=value&&value.cases?migrate(value):newDb(); } catch(e) {db=newDb();}
+    return remember(db,raw);
   }
-
+  function changed(db){return !savedData.has(db)||savedData.get(db)!==JSON.stringify(db);}
+  function isCurrent(db){try{return localStorage.getItem(KEY)===(savedRaw.has(db)?savedRaw.get(db):lastRaw);}catch(e){return false;}}
+  function saveError(){return saveFailure;}
   function save(db) {
-    try { localStorage.setItem(KEY, JSON.stringify(db)); return true; }
-    catch (e) { return false; }
+    saveFailure='';
+    try {
+      if(localStorage.getItem(KEY)!==(savedRaw.has(db)?savedRaw.get(db):lastRaw)){saveFailure='conflict';return false;}
+      const raw=JSON.stringify(db);localStorage.setItem(KEY,raw);remember(db,raw);return true;
+    } catch(e){saveFailure='storage';return false;}
   }
 
   /** Дополняет старые записи полями, появившимися позже: чужие данные не теряем. */
@@ -1131,7 +1135,8 @@
       }
     }
 
-    if (st.guide) warnings.push(...(st.guide.warnings || []));
+    if (st.guide) warnings.push(...(globalThis.ZGuide?globalThis.ZGuide.issues(kase,deal).map(x=>x.text):(st.guide.warnings||[])));
+    if(st.guide&&globalThis.ZGuide?.needsUpdate(st,kase,deal))warnings.push('Ответы или приложения изменились после сборки. Обновите заявление из помощника и проверьте ручные правки.');
 
     // Незаполненные переменные включённых блоков
     const vars = context(db, kase, deal, st.kind);
@@ -1220,7 +1225,7 @@
     KEY, SCHEMA, uid, now,
     newDb, newCase, newParty, newDeal, newObject, newDocument, newStatement,
     kindOf, findStatement, mainStatement, setGrounds, groundNames,
-    load, save, migrate,
+    load, save, migrate, changed, isCurrent, saveError,
     partyName, partyShort, partyInn, partyOgrn, partyAddress, partyRequisites,
     findParty, debtorOf, counterpartyOf,
     objectDescription, objectValue, dealTypeName, dealTypeGen, periodBefore,

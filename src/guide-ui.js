@@ -57,7 +57,7 @@
       <div class="card interview-section" id="harm-period"><h2>2. Период подозрительности</h2><p>${esc(G.period(c,d,'harm').text)}</p><p class="hint">Даты уже взяты из сведений о сделке и деле. Период добавляется в заявление автоматически.</p></div>
       <div class="card interview-section" id="harm-purpose"><h2>3. Цель причинить вред</h2>${purpose}</div>
       <div class="card interview-section" id="harm-result"><h2>4. Вред кредиторам — результат сделки</h2>${result}${q('payment')}</div>`;
-    if((d.grounds||[]).some(g=>['preference','sham'].includes(g))){const other=qs.filter(q=>q.grounds?.some(g=>g!=='harm'&&(d.grounds||[]).includes(g))&&!G.financialIds.includes(q.id));html+=`<div class="card">${other.map(q=>question(h,q)).join('')}</div>`;}
+    if((d.grounds||[]).some(g=>['preference','sham'].includes(g))){const other=qs.filter(q=>q.grounds?.some(g=>g!=='harm'&&(d.grounds||[]).includes(g))&&(!G.financialIds.includes(q.id)||q.id==='financialTiming'&&a.purposeBasis!=='financial'));html+=`<div class="card">${other.map(q=>question(h,q)).join('')}</div>`;}
     return html+`<div class="card">${extras(h,a.purposeBasis==='affiliation'?['relation']:[])}</div>`;
   }
   function evidenceList(h){const {d,G,esc,attr}=h;return G.ensure(d).evidence.map(e=>`<article class="evidence-item"><b>${esc(e.name)}</b><p>${esc(e.summary)}</p><p class="m">${e.confirmed?'Проверено сотрудником':'Не подтверждено'} · ${esc(e.type)}</p><label class="chk"><input type="checkbox" data-bind="deal.guide.evidence.${d.guide.evidence.indexOf(e)}.include" ${e.include?'checked':''}>Упомянуть в заявлении</label>${button('edit-evidence','Изменить',`data-id="${attr(e.id)}"`)}</article>`).join('');}

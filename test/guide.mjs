@@ -68,4 +68,24 @@ test('excluded imported NSIS is removed from facts and attachments together',()=
  assert.ok(!G.candidate(c,d).guide_facts.includes('Уникальные сведения НСИС'));assert.ok(!S.attachments(d,c,'statement').some(x=>x.includes('НСИС')));
  d.guide.evidence[0].include=true;assert.match(G.candidate(c,d).guide_facts,/Уникальные сведения НСИС/);assert.ok(S.attachments(d,c,'statement').some(x=>x.includes('НСИС')));
 });
+test('statement attachments remain aligned with stored facts until explicit update',()=>{
+ const {db,c,d}=sample();G.beginSpec(d);d.object.kind='vehicle';Object.assign(d.guide.answers,{purposeBasis:'affiliation',relation:'insurance',relationFacts:'Полис ТЕСТ'});d.guide.proofs.relationFacts='Ответ НСИС ТЕСТ';d.guide.evidence=[{id:'e',type:'nsis',factKey:'relationFacts',name:'Ответ НСИС ТЕСТ',confirmed:true,include:true}];const st=S.newStatement('statement');st.guide={baseline:{}};S.statementBlocks(db,c,d,st);const p=G.candidate(c,d);G.apply(st,p,Object.keys(p),c,d);
+ const output=()=>S.buildDocument(db,c,d,{statement:st});d.guide.answers.relation='address';assert.match(output().filter(x=>x.blockId==='attachments').map(x=>x.text).join(' '),/Ответ НСИС/);assert.ok(S.validate(db,c,d,st).warnings.some(x=>x.includes('после сборки')));
+ G.sync(db,c,d,st);assert.ok(!output().filter(x=>x.blockId==='attachments').some(x=>x.text.includes('НСИС')));assert.match(st.blocks.find(x=>x.id==='guide_facts').text,/одинаковый адрес/);
+});
+test('automatic sync preserves attachments when related facts contain manual edits',()=>{
+ const {db,c,d}=sample();G.beginSpec(d);d.guide.answers.financial='insolvent';c.okb={contracts:[]};const st=S.newStatement('statement');st.guide={baseline:{}};S.statementBlocks(db,c,d,st);const p=G.candidate(c,d);G.apply(st,p,Object.keys(p),c,d);st.blocks.find(x=>x.id==='guide_facts').text+=' Ручное дополнение';d.guide.answers.financial='none';G.sync(db,c,d,st);assert.match(st.blocks.find(x=>x.id==='attachments').text,/ОКБ/);assert.match(st.blocks.find(x=>x.id==='guide_facts').text,/Ручное дополнение/);
+});
+test('validation refreshes missing attachment warnings even without regenerating text',()=>{
+ const {db,c,d}=sample();S.setGrounds(d,['unequal']);const st=S.newStatement('statement');st.guide={baseline:{}};S.statementBlocks(db,c,d,st);const p=G.candidate(c,d);G.apply(st,p,Object.keys(p),c,d);const missing=x=>x.startsWith('Добавьте приложение: Решение');assert.ok(S.validate(db,c,d,st).warnings.some(missing));d.documents.push({...S.newDocument(),name:'Отчёт об оценке ТЕСТ'});assert.ok(!S.validate(db,c,d,st).warnings.some(missing));assert.ok(S.validate(db,c,d,st).warnings.some(x=>x.includes('после сборки')));
+});
+test('combined harm and preference expose and generate the requested awareness evidence',()=>{
+ const {c,d}=sample();G.beginSpec(d);S.setGrounds(d,['harm','preference']);d.date='2026-01-01';Object.assign(d.guide.answers,{purposeBasis:'financial',preferenceKind:'early',awarenessRoute:'direct',awareness:'Письмо о долгах ТЕСТ'});d.guide.proofs.awareness='Переписка ТЕСТ';d.guide.confirmed.awareness=true;assert.ok(G.visible(d).some(x=>x.id==='awarenessRoute'));assert.ok(G.visible(d).some(x=>x.id==='awareness'));assert.match(G.candidate(c,d).guide_facts,/Письмо о долгах ТЕСТ/);assert.ok(!G.issues(c,d).some(x=>x.text.startsWith('Для периода от одного до шести')));d.guide.answers.awarenessRoute='interested';assert.ok(G.extraEnabled(d,'relation'));S.setGrounds(d,['harm']);assert.ok(!G.visible(d).some(x=>x.id==='awarenessRoute'));
+});
+test('manual wording alone does not falsely report changed questionnaire answers',()=>{
+ const {db,c,d}=sample();const st=S.newStatement('statement');st.guide={baseline:{}};S.statementBlocks(db,c,d,st);const p=G.candidate(c,d);G.apply(st,p,Object.keys(p),c,d);st.blocks.find(x=>x.id==='guide_facts').text+=' Ручная редакция';assert.equal(G.needsUpdate(st,c,d),false);d.documents.push({...S.newDocument(),name:'Новое приложение'});assert.equal(G.needsUpdate(st,c,d),true);
+});
+test('combined preference checks accept confirmed interested-party evidence without demanding a duplicate narrative',()=>{
+ const {c,d}=sample();G.beginSpec(d);S.setGrounds(d,['harm','preference']);d.date='2026-01-01';Object.assign(d.guide.answers,{purposeBasis:'financial',preferenceKind:'early',awarenessRoute:'interested',relation:'spouse',relationFacts:'Брак ТЕСТ',interested:'yes'});d.guide.proofs.relationFacts='Свидетельство ТЕСТ';d.guide.confirmed.relationFacts=true;assert.ok(G.awarenessSupported(d));assert.ok(!G.issues(c,d).some(x=>x.text.startsWith('Для периода от одного до шести')));d.guide.answers.interested='unknown';assert.ok(G.issues(c,d).some(x=>x.text.startsWith('Для периода от одного до шести')));
+});
 console.log(`Проверок помощника: ${count}`);

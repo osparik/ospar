@@ -58,7 +58,7 @@
   function extraEnabled(d, group) {
     const w=ensure(d),a=w.answers;
     if (w.extras[group]) return true;
-    if (w.specFlow&&(d.grounds||[]).includes('harm')) return group==='relation'&&(d.grounds||[]).includes('harm')&&a.purposeBasis==='affiliation';
+    if (w.specFlow&&(d.grounds||[]).includes('harm')) return group==='relation'&&(a.purposeBasis==='affiliation'||(d.grounds||[]).includes('preference')&&a.awarenessRoute==='interested');
     const harm=(d.grounds||[]).includes('harm');
     const awareness=(d.grounds||[]).some(g=>['harm','preference'].includes(g));
     return group==='relation' && ((harm&&['presumption','both'].includes(a.purposeRoute)&&a.presumption==='interested')||(awareness&&a.awarenessRoute==='interested')) || group==='use'&&harm&&['presumption','both'].includes(a.purposeRoute)&&a.presumption==='use';
@@ -71,9 +71,10 @@
   function visible(d) {
     const w=ensure(d),a=answers(d),gs=d.grounds||[],spec=w.specFlow&&gs.includes('harm');
     return questions.filter(q=>(q.id!=='purposeBasis'||spec)
-      &&(!spec||!['purposeRoute','presumption','presumptionFacts','awarenessRoute','awareness','harmKind'].includes(q.id))
+      &&(!spec||!['purposeRoute','presumption','presumptionFacts','harmKind'].includes(q.id))
+      &&(!spec||gs.includes('preference')||!['awarenessRoute','awareness'].includes(q.id))
       &&(!spec||q.id!=='purpose'||a.purposeBasis==='financial')
-      &&(!spec||q.id!=='financialTiming'||a.purposeBasis==='financial')
+      &&(!spec||q.id!=='financialTiming'||a.purposeBasis==='financial'||gs.includes('preference'))
       &&(!q.grounds||q.grounds.some(g=>gs.includes(g)))
       &&(!financialIds.includes(q.id)||financialNeeded(d))
       &&(q.id!=='financialTiming'||['insolvent','insufficient','both'].includes(a.financial))
@@ -104,7 +105,7 @@
   function proofText(w,id){return String(w.proofs[proofKey(w,id)]||'').trim();}
   function supported(w,id){return !!w.confirmed[proofKey(w,id)]&&!!proofText(w,id);}
   function interestedSupported(d){const w=ensure(d),a=w.answers;return !!(a.relation&&!['none','unknown'].includes(a.relation)&&a.relationFacts?.trim()&&a.interested==='yes'&&supported(w,'relationFacts')&&!!selectedFact(d,'relationFacts').value);}
-  function awarenessSupported(d){const w=ensure(d),a=w.answers;if(w.specFlow&&(d.grounds||[]).includes('harm'))return a.purposeBasis==='affiliation'&&interestedSupported(d);return a.awarenessRoute==='interested'?interestedSupported(d):['direct','circumstances'].includes(a.awarenessRoute)&&!!a.awareness?.trim()&&supported(w,'awareness');}
+  function awarenessSupported(d){const w=ensure(d),a=w.answers;if(w.specFlow&&(d.grounds||[]).includes('harm')&&(a.purposeBasis==='affiliation'&&interestedSupported(d)||!(d.grounds||[]).includes('preference')))return a.purposeBasis==='affiliation'&&interestedSupported(d);return a.awarenessRoute==='interested'?interestedSupported(d):['direct','circumstances'].includes(a.awarenessRoute)&&!!a.awareness?.trim()&&supported(w,'awareness');}
   function presumption(d){const w=ensure(d),a=answers(d),date=actionDate(d);
     const financial=['insolvent','insufficient','both'].includes(a.financial)&&validDate(a.financialDate)&&['before','result'].includes(a.financialTiming)&&supported(w,'financial');
     const chronology=validDate(date)&&(a.financialTiming==='before'?a.financialDate<=date:a.financialDate>=date);
@@ -158,7 +159,7 @@
     }
     if(financialNeeded(d)&&['insufficient','both'].includes(a.financial)&&(num(a.assets)==null||num(a.liabilities)==null||num(a.assets)>=num(a.liabilities)))add('Недостаточность имущества: проверьте стоимость активов и обязательств на одну дату.');
     if((d.grounds||[]).includes('preference')&&!(d.grounds||[]).includes('harm')&&a.awarenessRoute==='interested'&&!interestedSupported(d))add('Для презумпции осведомлённости подтвердите заинтересованность по статье 19.');
-    if((d.grounds||[]).includes('preference')){if(!a.obligation||!a.preference||!supported(w,'preference'))add('Опишите обязательство, предпочтение и подтверждающие документы.'); if(period(c,d,'preference').status==='six'&&!['security','order'].includes(a.preferenceKind)&&!supported(w,'awareness'))add('Для периода от одного до шести месяцев нужны сведения об осведомлённости или иные условия пункта 3 статьи 61.3.');}
+    if((d.grounds||[]).includes('preference')){if(!a.obligation||!a.preference||!supported(w,'preference'))add('Опишите обязательство, предпочтение и подтверждающие документы.'); if(period(c,d,'preference').status==='six'&&!['security','order'].includes(a.preferenceKind)&&!awarenessSupported(d))add('Для периода от одного до шести месяцев нужны сведения об осведомлённости или иные условия пункта 3 статьи 61.3.');}
     if((d.grounds||[]).includes('sham')&&(a.intent!=='no'||!a.sham||!supported(w,'sham')))add('Мнимость: опишите и подтвердите отсутствие намерения сторон создать правовые последствия.');
     for(const q of visible(d)){if(!['harm','purpose','awareness','presumptionFacts'].includes(q.id)&&a[q.id]&&a[q.id]!=='unknown'&&a[q.id]!=='none'&&!['date','money','select'].includes(q.type)&&!supported(w,q.id))add(`Не подтверждено: ${q.label}`);}
     if(!w.creditorIds.length&&(d.grounds||[]).some(g=>['harm','preference'].includes(g)))add('Выберите обязательства кредиторов для заявления.',4);
@@ -285,7 +286,7 @@
     if(useSelectedExtras){const text=selectedExtras(d);if(text)lines.push(text);}
     for(const q of visible(d)){
       if(useSelectedExtras&&optionalGroup(q.id))continue;
-      const coveredByHarm=chosen.includes('harm')&&q.grounds?.includes('harm')&&!(financialIds.includes(q.id)&&!purposeUsesPresumption(d)&&chosen.includes('preference'));
+      const coveredByHarm=chosen.includes('harm')&&q.grounds?.includes('harm')&&!(chosen.includes('preference')&&['awareness','awarenessRoute'].includes(q.id))&&!(financialIds.includes(q.id)&&!purposeUsesPresumption(d)&&chosen.includes('preference'));
       if(q.id==='payment'||coveredByHarm||q.id==='relation'&&a.relation==='insurance'&&!nsisAfterSale(d))continue;
       const val=a[q.id];if(!val||['unknown','none'].includes(val)||!supported(w,q.id))continue;
       const value=q.options?(q.options.find(o=>o.id===val)||{}).name:val;
@@ -297,7 +298,7 @@
     const laws=chosen.map(g=>D().GROUNDS.find(x=>x.id===g).law).join('; ');
     const claims=D().BLOCKS.find(b=>b.id==='claims').template;
     add('claims',claims.replace(/^На основании изложенного[\s\S]*?ПРОШУ:/,`На основании изложенного, ${laws||'указанных оснований'}, статей 166, 167 ГК РФ, статей 61.6, 61.8, 61.9 Закона о банкротстве и статей 125, 126, 223 АПК РФ,\n\nПРОШУ:`));
-    add('attachments','Приложения:\n{{ATTACHMENTS}}');
+    add('attachments','Приложения:\n'+S().attachments(d,c,'statement').map((line,i)=>(i+1)+'. '+line).join('\n'));
     return patches;
   }
   function changes(st,patches){return Object.entries(patches).map(([id,text])=>{const b=st.blocks.find(b=>b.id===id);const previous=st.guide&&st.guide.baseline&&st.guide.baseline[id];const disabledManually=previous!==undefined&&b&&b.enabled!==!!previous;return {id,text,old:b?b.text:null,conflict:disabledManually||!!b&&((previous===undefined&&b.text!=null)||(previous!==undefined&&b.text!==previous))};});}
@@ -305,9 +306,13 @@
     for(const id of ids){if(!Object.hasOwn(patches,id))continue;let b=st.blocks.find(b=>b.id===id);if(!b){b={id,order:st.blocks.length,text:null,enabled:true};st.blocks.push(b);}b.text=patches[id];b.enabled=!!patches[id];st.guide.baseline[id]=patches[id];}
     st.guide.creditItems=creditOutput(c,d);st.guide.creditBaseline=clone(st.guide.creditItems);st.guide.creditEnabled=!!st.guide.creditItems.length;const cr=st.blocks.find(b=>b.id==='guide_creditors');if(cr)cr.enabled=st.guide.creditEnabled;st.guide.updatedAt=new Date().toISOString();st.guide.warnings=issues(c,d).map(x=>x.text);st.status='draft';ensure(d).statementId=st.id;
   }
+  function needsUpdate(st,c,d){
+    if(!st?.guide||S().isFree(st))return false;
+    return Object.entries(candidate(c,d)).some(([id,text])=>st.guide.baseline?.[id]!==text)||JSON.stringify(creditOutput(c,d))!==JSON.stringify(st.guide.creditBaseline??st.guide.creditItems??[]);
+  }
   function sync(db,c,d,st){
     if(!st?.guide||S().isFree(st))return false;
-    const patches=candidate(c,d),updates=changes(st,patches).filter(x=>!x.conflict&&(x.old!==x.text||st.blocks.find(b=>b.id===x.id)?.enabled!==!!x.text));
+    const patches=candidate(c,d),allChanges=changes(st,patches),factsConflict=allChanges.some(x=>x.conflict&&x.old!==x.text&&['guide_facts','unequal','harm','preference','sham'].includes(x.id)),updates=allChanges.filter(x=>!x.conflict&&!(factsConflict&&x.id==='attachments')&&(x.old!==x.text||st.blocks.find(b=>b.id===x.id)?.enabled!==!!x.text));
     const credit=creditOutput(c,d),old=st.guide.creditItems||[],baseline=st.guide.creditBaseline,cr=st.blocks.find(b=>b.id==='guide_creditors'),enabled=cr?.enabled,creditChanged=JSON.stringify(credit)!==JSON.stringify(old),creditSafe=(baseline===undefined||JSON.stringify(old)===JSON.stringify(baseline))&&(!cr||enabled===(st.guide.creditEnabled??!!old.length));
     if(!updates.length&&!(creditChanged&&creditSafe))return false;
     S().saveVersion(db,c,d,st,'перед обновлением обстоятельств');
@@ -336,5 +341,5 @@
     }
     return {type,candidates,hasText:pages.some(p=>String(p.text||'').trim().length>40)};
   }
-  globalThis.ZGuide={reportLabel,evidenceActive,attachmentPlan,usesOkb,sync,nsisAfterSale,specOptions,specFlow,beginSpec,nsisTarget,answers,financialNeeded,financialIds,purposeUsesPresumption,interestedSupported,awarenessSupported,routeSteps,optionalGroup,extraEnabled,canNsis,fresh,ensure,questions,visible,grounds,yes,fields,num,period,minusMonths,validDate,presumption,issues,creditPool,creditRows,creditOutput,candidate,changes,apply,parseEvidence,clone};
+  globalThis.ZGuide={reportLabel,evidenceActive,attachmentPlan,usesOkb,needsUpdate,sync,nsisAfterSale,specOptions,specFlow,beginSpec,nsisTarget,answers,financialNeeded,financialIds,purposeUsesPresumption,interestedSupported,awarenessSupported,routeSteps,optionalGroup,extraEnabled,canNsis,fresh,ensure,questions,visible,grounds,yes,fields,num,period,minusMonths,validDate,presumption,issues,creditPool,creditRows,creditOutput,candidate,changes,apply,parseEvidence,clone};
 })();

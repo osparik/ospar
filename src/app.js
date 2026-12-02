@@ -34,15 +34,36 @@
     .replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const attr = (s) => esc(s).replace(/'/g, '&#39;');
 
-  let saveTimer = null;
-  function save() {
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      touch();
-      if (!S.save(db)) note('Не удалось сохранить: хранилище браузера недоступно или переполнено.');
-    }, 200);
+  let saveTimer=null,editingAllowed=false,releaseEditor=null;
+  function storageNotice(reason){
+    editingAllowed=false;clearTimeout(saveTimer);
+    document.querySelector('.app-shell').inert=true;
+    const modal=document.querySelector('.modal');if(modal)modal.inert=true;
+    let notice=document.getElementById('storage-notice');
+    if(!notice){notice=document.createElement('div');notice.id='storage-notice';notice.className='storage-notice';notice.setAttribute('role','alert');document.body.append(notice);}
+    notice.innerHTML=`<div><h2>Редактирование приостановлено</h2><p>${esc(reason)}</p><button class="btn pri" id="storage-retry">Открыть актуальные данные</button></div>`;
+    notice.querySelector('button').focus();
+    notice.querySelector('button').onclick=()=>{
+      if(S.changed(db)&&!window.confirm('В этой вкладке остались несохранённые изменения. При загрузке актуальных данных они будут заменены. Продолжить?'))return;
+      if(releaseEditor){releaseEditor();releaseEditor=null;}location.reload();
+    };
   }
-  const saveNow = () => { clearTimeout(saveTimer); touch(); const saved = S.save(db); if (!saved) note('Не удалось сохранить изменения в браузере. Скачайте готовые документы перед закрытием страницы.'); return saved; };
+  function saveNow(){
+    clearTimeout(saveTimer);if(!editingAllowed)return false;
+    touch();const saved=S.save(db);
+    if(!saved){if(S.saveError()==='conflict')storageNotice('Данные изменены в другой вкладке. Эта вкладка не перезаписала их. Несохранённые изменения остаются здесь до перезагрузки.');else note('Не удалось сохранить изменения в браузере. Скачайте готовые документы перед закрытием страницы.');}
+    return saved;
+  }
+  function save(){clearTimeout(saveTimer);if(editingAllowed)saveTimer=setTimeout(saveNow,200);}
+  function startEditor(){
+    if(!navigator.locks?.request){editingAllowed=true;openRoute();return;}
+    storageNotice('Проверяем, не открыт ли редактор в другой вкладке.');
+    navigator.locks.request(S.KEY+'-editor',{ifAvailable:true},lock=>{
+      if(!lock){storageNotice('Сайт уже открыт для редактирования в другой вкладке. Закройте её, затем откройте актуальные данные здесь.');return;}
+      closeModal();db=S.load();editingAllowed=true;document.getElementById('storage-notice')?.remove();document.querySelector('.app-shell').inert=false;openRoute();
+      return new Promise(resolve=>{releaseEditor=resolve;});
+    }).catch(()=>storageNotice('Не удалось получить доступ к редактированию. Откройте сайт заново.'));
+  }
 
   /**
    * Отметка «когда дело трогали в последний раз». Ставится только при работе
@@ -1380,6 +1401,7 @@
       if (previousFocus?.isConnected) previousFocus.focus({preventScroll:true});
     }
     function onKey(e) {
+      if(!editingAllowed)return;
       if (e.key === 'Escape') {e.preventDefault();close();return;}
       if (e.key !== 'Tab') return;
       const items = $$('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href]',box)
@@ -2168,7 +2190,7 @@
             : screenCases();
     if (route.name === 'guide') save();
     if (route.name === 'builder' && currentDeal()) app.insertAdjacentHTML('afterbegin', `<div class="mode-bar"><button class="btn" data-go="#/guide/${route.caseId}/${route.dealId}">Помощник создания заявления</button><span class="m">Конструктор: блоки, свои тексты и свободное редактирование</span></div>`);
-    if(route.name==='builder'&&currentDoc()?.guide&&!S.isFree(currentDoc())&&G.changes(currentDoc(),G.candidate(currentCase(),currentDeal())).some(x=>x.conflict&&x.old!==x.text))app.insertAdjacentHTML('afterbegin','<p class="note warn">В блоках с ручными правками есть отличия от ответов помощника. Ваш текст сохранён. Чтобы сравнить и применить ответы, откройте «Обновить заявление» в помощнике.</p>');
+    if(route.name==='builder'&&currentDoc()?.guide&&!S.isFree(currentDoc())&&G.needsUpdate(currentDoc(),currentCase(),currentDeal()))app.insertAdjacentHTML('afterbegin','<p class="note warn">Ответы или приложения изменились после сборки. Чтобы обновить заявление и проверить ручные правки, откройте «Обновить заявление» в помощнике.</p>');
     if (route.name === 'builder') save();     // statementBlocks мог достроить состав
     $('#path').innerHTML = pathLine();
     document.title = titleFor() + ' — Конструктор заявлений';
@@ -2629,9 +2651,12 @@
     if (d && route.name === 'guide') d.guide.lastOpenedAt = new Date().toISOString();
     render();
   }
-  addEventListener('hashchange', openRoute);
+  addEventListener('hashchange',()=>{if(editingAllowed)openRoute();});
+  addEventListener('storage',event=>{if(editingAllowed&&(event.key===S.KEY||event.key===null)&&!S.isCurrent(db))storageNotice('Данные изменены в другой вкладке. Эта вкладка не перезапишет их.');});
+  addEventListener('pagehide',()=>{if(editingAllowed)saveNow();clearTimeout(saveTimer);if(releaseEditor){releaseEditor();releaseEditor=null;}editingAllowed=false;});
+  addEventListener('pageshow',event=>{if(event.persisted)startEditor();});
   addEventListener('resize', () => { if ($('#sheets')) fitSheets(document); });
-  addEventListener('beforeunload', saveNow);
+  addEventListener('beforeunload',event=>{if(editingAllowed)saveNow();if(S.changed(db)){event.preventDefault();event.returnValue='';}});
 
-  openRoute();
+  startEditor();
 })();
