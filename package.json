@@ -1,13 +1,13 @@
 {
   "name": "osparik",
-  "version": "2.6.1",
+  "version": "2.6.2",
   "private": true,
   "description": "Конструктор заявлений об оспаривании сделок должника: анкета → блоки → готовый DOCX/PDF",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
     "font": "node tools/fetch-font.mjs",
-    "test": "node test/run.mjs && node test/format.mjs && node test/guide.mjs && node test/guide-ui.mjs && node test/storage.mjs"
+    "test": "node test/run.mjs && node test/format.mjs && node test/guide.mjs && node test/guide-ui.mjs && node test/storage.mjs && node test/audit-fixes.mjs"
   },
   "dependencies": {
     "pdfjs-dist": "^4.10.38"

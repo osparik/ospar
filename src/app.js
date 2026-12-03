@@ -105,7 +105,7 @@
     return c ? (c.deals.find((d) => d.id === route.dealId) || null) : null;
   };
 
-  /** Документ, открытый в конструкторе. Без идентификатора — первый (заявление). */
+  /** Без идентификатора открывается актуальное заявление по сделке. */
   const currentDoc = () => {
     const d = currentDeal();
     if (!d) return null;
@@ -318,8 +318,8 @@
         ${[['Должник', S.partyName(S.debtorOf(c))], ['Номер дела',c.number], ['Суд',c.court], ['Финансовый управляющий',c.managerName]].map(([label,value]) => `<div><dt>${label}</dt><dd>${esc(value || 'Не заполнено')}</dd></div>`).join('')}
         </dl><a class="btn" href="#/case/${attr(c.id)}">Редактировать реквизиты</a>` :
       `<div class="document-list">${c.deals.map(d => {
-        const work = workForDeal(c, d)[0];
-        const st = work?.st || d.statements.find(st => st.id === d.guide?.statementId) || S.mainStatement(d);
+        const st = S.mainStatement(d);
+        const work = workForDeal(c, d).find(entry => entry.st?.id === st.id || !entry.st);
         const ground = (d.grounds || []).map(g => shortGrounds[g] || D.nameOf(D.GROUNDS, g)).filter(Boolean).join('; ');
         const others = d.statements.filter(x => x.id !== st.id && hasDocument(x));
         return `<article class="case-document" data-deal-id="${attr(d.id)}">
@@ -1805,14 +1805,14 @@
       (S.partyShort(S.counterpartyOf(c, d)) || 'контрагент'));
     const make = () => {
       X.download(X.docxBytes(paras, name, formatOf(c)), name + '.docx', X.DOCX_MIME);
-      if (st.status !== 'ready' && check.ok && !(st.guide && check.warnings.length)) { st.status = 'ready'; saveNow(); }
+      st.status = check.ready ? 'ready' : 'draft';
+      saveNow();
     };
 
-    if (st.guide && check.warnings.length) {
-      confirmBox('Черновик: '+check.warnings.join(' ')+' Скачать с указанными пробелами?', make);
-    } else if (check.errors.length) {
-      confirmBox('Не заполнено обязательных полей: ' + check.errors.length +
-        ' (' + check.errors.map((e) => e.field).join(', ') + '). Выгрузить с прочерками?', make);
+    const findings = check.errors.map(e => 'Не заполнено: ' + e.field + '.').concat(check.warnings);
+    if (check.missingVars.length) findings.push('Пустые поля: ' + check.missingVars.map(n => D.VAR_INDEX.get(n)?.label || n).join(', ') + '.');
+    if (findings.length) {
+      confirmBox('Черновик: ' + findings.join(' ') + ' Скачать для дальнейшей проверки и заполнения?', make);
     } else {
       make();
     }

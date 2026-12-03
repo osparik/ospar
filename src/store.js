@@ -171,7 +171,9 @@
   /** Заморозить собранный текст и перейти к свободной правке. */
   function enterFree(db, kase, deal, st) {
     if (isFree(st)) return st.free;
-    st.free = { items: buildDocument(db, kase, deal, { mark: false, statement: st }), at: now() };
+    const validation = validate(db, kase, deal, st);
+    st.free = { items: buildDocument(db, kase, deal, { mark: false, statement: st }), at: now(), validation };
+    st.status = 'draft';
     return st.free;
   }
 
@@ -184,7 +186,10 @@
 
   const kindOf = (st) => D.byId(D.DOC_KINDS, (st && st.kind) || 'statement') || D.DOC_KINDS[0];
   const findStatement = (deal, id) => (deal.statements || []).find((x) => x.id === id) || null;
-  const mainStatement = (deal) => (deal.statements || [])[0] || null;
+  // Viewing an older document must not replace the statement assembled by the guide.
+  const mainStatement = (deal) => findStatement(deal, deal.guide?.statementId) ||
+    (deal.statements || []).filter(st => st.guide).at(-1) ||
+    (deal.statements || []).find(st => st.kind === 'statement') || (deal.statements || [])[0] || null;
 
   function newDocument() {
     return { id: uid(), name: '', type: 'contract', date: '', number: '', file: '', description: '', attach: true };
@@ -248,7 +253,11 @@
           if (d.counter.note || d.counter.reasons) d.valuation.note = d.counter.note || d.counter.reasons;
         }
         d.statements = (d.statements.length ? d.statements : [newStatement('statement')])
-          .map((st) => Object.assign(newStatement(st.kind), st));
+          .map((st) => {
+            const migrated = Object.assign(newStatement(st.kind), st);
+            if (isFree(migrated)) migrated.status = 'draft';
+            return migrated;
+          });
       }
     }
     db.schema = SCHEMA;
@@ -1055,15 +1064,26 @@
     const cp = counterpartyOf(kase, deal);
     const req = (cond, field, where) => { if (!cond) errors.push({ field, where }); };
 
-    // Свободный текст проверять по анкете бессмысленно: он больше не следует
-    // за данными дела, и «не заполнено» относилось бы к позапрошлой версии.
-    // Остаётся одно, что можно сказать честно: документ непустой.
+    // Frozen text cannot be certified from the live questionnaire. Keep the
+    // pre-freeze findings as historical checks, and inspect actual placeholders.
     if (isFree(st)) {
       const empty = !st.free.items.some((it) => it.kind !== 'p' || String(it.text || '').trim());
       if (empty) errors.push({ field: 'Текст документа', where: 'builder' });
+      warnings.push('Свободная правка: проверьте реквизиты, доказательства и приложения вручную. Автоматическая проверка не подтверждает готовность этого текста.');
+      const original = st.free.validation;
+      if (original) {
+        warnings.push(...original.errors.map(e => 'Перед свободной правкой не было заполнено: ' + e.field + '. Проверьте в тексте.'));
+        warnings.push(...original.warnings.map(w => 'Перед свободной правкой: ' + w));
+        if (original.missingVars.length) warnings.push('Перед свободной правкой оставались пустые поля: ' + original.missingVars.map(n => D.VAR_INDEX.get(n)?.label || n).join(', ') + '. Проверьте в тексте.');
+      } else {
+        warnings.push('Для этого ранее сохранённого свободного текста нет результатов проверки до перехода к ручной правке.');
+      }
+      const hasBlank = value => typeof value === 'string' ? /_{3,}|\[(?:укажите|добавьте|заполните)[^\]]*\]|\{\{[^}]+\}\}/i.test(value) :
+        Array.isArray(value) ? value.some(hasBlank) : value && typeof value === 'object' ? Object.values(value).some(hasBlank) : false;
+      if (st.free.items.some(it => it.blockId !== 'sign' && hasBlank(it))) warnings.push('В тексте остались прочерки или подсказки для заполнения.');
       return {
         errors, warnings, missingVars: [], free: true,
-        ok: errors.length === 0
+        ok: errors.length === 0, ready: false
       };
     }
 
@@ -1143,7 +1163,8 @@
     const missing = new Set();
     for (const b of blocks) if (b.enabled) for (const n of missingVars(b.template, vars)) missing.add(n);
 
-    return { errors, warnings, missingVars: [...missing], free: false, ok: errors.length === 0 };
+    return { errors, warnings, missingVars: [...missing], free: false, ok: errors.length === 0,
+      ready: errors.length === 0 && warnings.length === 0 && missing.size === 0 };
   }
 
   /* ================= версии ================= */

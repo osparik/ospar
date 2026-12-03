@@ -938,8 +938,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
       required: true,
       template:
         'ЗАЯВЛЕНИЕ\n' +
-        'о признании недействительной сделки, совершённой должником в целях причинения ' +
-        'вреда имущественным правам кредиторов, и применении последствий недействительности сделки'
+        'о признании сделки недействительной и применении последствий её недействительности'
     },
     {
       id: 'case_info',
@@ -2816,7 +2815,9 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
   /** Заморозить собранный текст и перейти к свободной правке. */
   function enterFree(db, kase, deal, st) {
     if (isFree(st)) return st.free;
-    st.free = { items: buildDocument(db, kase, deal, { mark: false, statement: st }), at: now() };
+    const validation = validate(db, kase, deal, st);
+    st.free = { items: buildDocument(db, kase, deal, { mark: false, statement: st }), at: now(), validation };
+    st.status = 'draft';
     return st.free;
   }
 
@@ -2829,7 +2830,10 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
 
   const kindOf = (st) => D.byId(D.DOC_KINDS, (st && st.kind) || 'statement') || D.DOC_KINDS[0];
   const findStatement = (deal, id) => (deal.statements || []).find((x) => x.id === id) || null;
-  const mainStatement = (deal) => (deal.statements || [])[0] || null;
+  // Viewing an older document must not replace the statement assembled by the guide.
+  const mainStatement = (deal) => findStatement(deal, deal.guide?.statementId) ||
+    (deal.statements || []).filter(st => st.guide).at(-1) ||
+    (deal.statements || []).find(st => st.kind === 'statement') || (deal.statements || [])[0] || null;
 
   function newDocument() {
     return { id: uid(), name: '', type: 'contract', date: '', number: '', file: '', description: '', attach: true };
@@ -2893,7 +2897,11 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
           if (d.counter.note || d.counter.reasons) d.valuation.note = d.counter.note || d.counter.reasons;
         }
         d.statements = (d.statements.length ? d.statements : [newStatement('statement')])
-          .map((st) => Object.assign(newStatement(st.kind), st));
+          .map((st) => {
+            const migrated = Object.assign(newStatement(st.kind), st);
+            if (isFree(migrated)) migrated.status = 'draft';
+            return migrated;
+          });
       }
     }
     db.schema = SCHEMA;
@@ -3700,15 +3708,26 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
     const cp = counterpartyOf(kase, deal);
     const req = (cond, field, where) => { if (!cond) errors.push({ field, where }); };
 
-    // Свободный текст проверять по анкете бессмысленно: он больше не следует
-    // за данными дела, и «не заполнено» относилось бы к позапрошлой версии.
-    // Остаётся одно, что можно сказать честно: документ непустой.
+    // Frozen text cannot be certified from the live questionnaire. Keep the
+    // pre-freeze findings as historical checks, and inspect actual placeholders.
     if (isFree(st)) {
       const empty = !st.free.items.some((it) => it.kind !== 'p' || String(it.text || '').trim());
       if (empty) errors.push({ field: 'Текст документа', where: 'builder' });
+      warnings.push('Свободная правка: проверьте реквизиты, доказательства и приложения вручную. Автоматическая проверка не подтверждает готовность этого текста.');
+      const original = st.free.validation;
+      if (original) {
+        warnings.push(...original.errors.map(e => 'Перед свободной правкой не было заполнено: ' + e.field + '. Проверьте в тексте.'));
+        warnings.push(...original.warnings.map(w => 'Перед свободной правкой: ' + w));
+        if (original.missingVars.length) warnings.push('Перед свободной правкой оставались пустые поля: ' + original.missingVars.map(n => D.VAR_INDEX.get(n)?.label || n).join(', ') + '. Проверьте в тексте.');
+      } else {
+        warnings.push('Для этого ранее сохранённого свободного текста нет результатов проверки до перехода к ручной правке.');
+      }
+      const hasBlank = value => typeof value === 'string' ? /_{3,}|\[(?:укажите|добавьте|заполните)[^\]]*\]|\{\{[^}]+\}\}/i.test(value) :
+        Array.isArray(value) ? value.some(hasBlank) : value && typeof value === 'object' ? Object.values(value).some(hasBlank) : false;
+      if (st.free.items.some(it => it.blockId !== 'sign' && hasBlank(it))) warnings.push('В тексте остались прочерки или подсказки для заполнения.');
       return {
         errors, warnings, missingVars: [], free: true,
-        ok: errors.length === 0
+        ok: errors.length === 0, ready: false
       };
     }
 
@@ -3788,7 +3807,8 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
     const missing = new Set();
     for (const b of blocks) if (b.enabled) for (const n of missingVars(b.template, vars)) missing.add(n);
 
-    return { errors, warnings, missingVars: [...missing], free: false, ok: errors.length === 0 };
+    return { errors, warnings, missingVars: [...missing], free: false, ok: errors.length === 0,
+      ready: errors.length === 0 && warnings.length === 0 && missing.size === 0 };
   }
 
   /* ================= версии ================= */
@@ -4006,7 +4026,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
     const numbers=!['insufficient','both'].includes(a.financial)||(num(a.assets)!=null&&num(a.liabilities)!=null&&num(a.assets)>=0&&num(a.assets)<num(a.liabilities)&&!!a.assetList?.trim()&&supported(w,'assetList'));
     return !!(financial&&chronology&&extra&&numbers);
   }
-  function issues(c,d){const w=ensure(d),a=answers(d),out=[]; const add=(text,step=3)=>{if(w.specFlow&&(d.grounds||[]).includes('harm')&&step===4&&!(d.grounds||[]).includes('preference'))step=3;const target=step===3&&(d.grounds||[]).includes('harm')?(/Осведомлённость|осведомлённости/.test(text)?'harm-awareness':/Опишите вред/.test(text)?'harm-result':/цел[ьи]|презумпц|Недостаточность имущества/.test(text)?'harm-purpose':''):'';out.push({text,step,target});};
+  function issues(c,d){const w=ensure(d),a=answers(d),out=[]; const add=(text,step=3,target='')=>{if(w.specFlow&&(d.grounds||[]).includes('harm')&&step===4&&!(d.grounds||[]).includes('preference'))step=3;target=target||(step===3&&(d.grounds||[]).includes('harm')?(/Осведомлённость|осведомлённости/.test(text)?'harm-awareness':/Опишите вред/.test(text)?'harm-result':/цел[ьи]|презумпц|Недостаточность имущества/.test(text)?'harm-purpose':''):'');out.push({text,step,target});};
     if(!(d.grounds||[]).some(g=>grounds.includes(g)))add('Выберите правовое основание.',0);
     if(!c.number||!c.court||!S().partyName(S().debtorOf(c)))add('Заполните должника, суд и номер дела.',-1);
     if(!d.counterpartyId||!S().partyName(S().counterpartyOf(c,d)))add('Укажите контрагента.',1);
@@ -4054,7 +4074,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
     if(!w.creditorIds.length&&(d.grounds||[]).some(g=>['harm','preference'].includes(g)))add('Выберите обязательства кредиторов для заявления.',4);
     for(const r of ((d.grounds||[]).some(g=>['harm','preference'].includes(g))?creditRows(c,d):[])){if(r.source==='manual'&&(!r.asOf||num(r.amount)==null))add('У выбранного обязательства не указаны сумма или дата сведений.',4);if(r.source==='okb'&&!r.snapshot)add('По выбранному обязательству ОКБ нет снимка на дату действия.',4); if(r.source==='okb'&&r.snapshot&&r.snapshot!==period(c,d,'harm').date)add('ОКБ содержит сведения на другую дату: проверьте актуальность выбранных сумм.',4);if(r.rtk==='yes'&&(!r.rtkDate||!r.rtkAct))add('Для отметки РТК укажите дату и реквизиты судебного акта.',4);}
     if(extraEnabled(d,'relation')&&a.relation==='insurance'&&!nsisAfterSale(d))add('Сверьте дату страховки с датой ДКП: оформление после продажи пока не подтверждено распознанными датами.',(d.grounds||[]).includes('harm')?3:2);
-    for(const item of attachmentPlan(c,d).filter(x=>x.missing))add('Добавьте приложение: '+item.label+'.',3);
+    for(const item of attachmentPlan(c,d).filter(x=>x.missing))add('Добавьте приложение: '+item.label+'.',item.id==='need-valuation'?2:3,item.id==='need-valuation'?'valuation-evidence':'');
     const knownIds=new Set(creditPool(c,d).map(r=>r.id));
     if((d.grounds||[]).some(g=>['harm','preference'].includes(g))&&w.creditorIds.some(id=>!knownIds.has(id)))add('Часть выбранных обязательств отсутствует в текущем отчёте. Проверьте выбор после повторного импорта.',4);
     return [...new Map(out.map(x=>[x.text,x])).values()];
@@ -4152,7 +4172,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
     return groups.join('\n\n');
   }
   function candidate(c,d){const w=ensure(d),a=answers(d); const patches={}; const add=(id,text)=>{patches[id]=text;};
-    add('title','ЗАЯВЛЕНИЕ\nо признании сделки недействительной и применении последствий её недействительности');
+    add('title',D().BLOCKS.find(b=>b.id==='title').template);
     add('debtor_info','Должник: {{DEBTOR_NAME}}. {{DEBTOR_REQUISITES}}. Адрес: {{DEBTOR_ADDRESS}}.');
     const chosen=(d.grounds||[]).filter(g=>grounds.includes(g));
     add('deal_circumstances',chosen.map(g=>`${D().GROUNDS.find(x=>x.id===g).law}: ${period(c,d,g).text}`).join('\n')+(d.circumstances?'\n'+d.circumstances:''));
@@ -4255,7 +4275,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
   }
   function unequalScreen(h){const {d,G,field}=h,w=G.ensure(d);
     const differentDate=G.validDate(d.valuation.date)&&G.validDate(d.date)&&d.valuation.date!==d.date;
-    return `<div class="card"><div class="interview-heading"><div><h2>Цена и встречное исполнение</h2><p class="lead">Сравниваем условия на дату сделки. Для п. 1 ст. 61.2 не требуется доказывать цель или знание контрагента.</p></div>${button('import-valuation','Загрузить оценку')}</div>
+    return `<div class="card" id="valuation-evidence"><div class="interview-heading"><div><h2>Цена и встречное исполнение</h2><p class="lead">Сравниваем условия на дату сделки. Для п. 1 ст. 61.2 не требуется доказывать цель или знание контрагента.</p></div>${button('import-valuation','Загрузить оценку')}</div>
       ${d.valuation.gratuitous||d.type==='donation'?`<p class="note warn">Если встречное исполнение не предусмотрено, проверьте применимость п. 2 ст. 61.2. Неоплата возмездного договора сама по себе не означает безвозмездность.</p>`:''}
       <div class="form">
         ${field({label:'Цена по договору, ₽',bind:'deal.valuation.contractPrice',value:d.valuation.contractPrice!==''?d.valuation.contractPrice:d.amount,money:true,hint:'Подставляется из сведений сделки; повторный ввод не нужен.'})}

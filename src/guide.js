@@ -117,7 +117,7 @@
     const numbers=!['insufficient','both'].includes(a.financial)||(num(a.assets)!=null&&num(a.liabilities)!=null&&num(a.assets)>=0&&num(a.assets)<num(a.liabilities)&&!!a.assetList?.trim()&&supported(w,'assetList'));
     return !!(financial&&chronology&&extra&&numbers);
   }
-  function issues(c,d){const w=ensure(d),a=answers(d),out=[]; const add=(text,step=3)=>{if(w.specFlow&&(d.grounds||[]).includes('harm')&&step===4&&!(d.grounds||[]).includes('preference'))step=3;const target=step===3&&(d.grounds||[]).includes('harm')?(/Осведомлённость|осведомлённости/.test(text)?'harm-awareness':/Опишите вред/.test(text)?'harm-result':/цел[ьи]|презумпц|Недостаточность имущества/.test(text)?'harm-purpose':''):'';out.push({text,step,target});};
+  function issues(c,d){const w=ensure(d),a=answers(d),out=[]; const add=(text,step=3,target='')=>{if(w.specFlow&&(d.grounds||[]).includes('harm')&&step===4&&!(d.grounds||[]).includes('preference'))step=3;target=target||(step===3&&(d.grounds||[]).includes('harm')?(/Осведомлённость|осведомлённости/.test(text)?'harm-awareness':/Опишите вред/.test(text)?'harm-result':/цел[ьи]|презумпц|Недостаточность имущества/.test(text)?'harm-purpose':''):'');out.push({text,step,target});};
     if(!(d.grounds||[]).some(g=>grounds.includes(g)))add('Выберите правовое основание.',0);
     if(!c.number||!c.court||!S().partyName(S().debtorOf(c)))add('Заполните должника, суд и номер дела.',-1);
     if(!d.counterpartyId||!S().partyName(S().counterpartyOf(c,d)))add('Укажите контрагента.',1);
@@ -165,7 +165,7 @@
     if(!w.creditorIds.length&&(d.grounds||[]).some(g=>['harm','preference'].includes(g)))add('Выберите обязательства кредиторов для заявления.',4);
     for(const r of ((d.grounds||[]).some(g=>['harm','preference'].includes(g))?creditRows(c,d):[])){if(r.source==='manual'&&(!r.asOf||num(r.amount)==null))add('У выбранного обязательства не указаны сумма или дата сведений.',4);if(r.source==='okb'&&!r.snapshot)add('По выбранному обязательству ОКБ нет снимка на дату действия.',4); if(r.source==='okb'&&r.snapshot&&r.snapshot!==period(c,d,'harm').date)add('ОКБ содержит сведения на другую дату: проверьте актуальность выбранных сумм.',4);if(r.rtk==='yes'&&(!r.rtkDate||!r.rtkAct))add('Для отметки РТК укажите дату и реквизиты судебного акта.',4);}
     if(extraEnabled(d,'relation')&&a.relation==='insurance'&&!nsisAfterSale(d))add('Сверьте дату страховки с датой ДКП: оформление после продажи пока не подтверждено распознанными датами.',(d.grounds||[]).includes('harm')?3:2);
-    for(const item of attachmentPlan(c,d).filter(x=>x.missing))add('Добавьте приложение: '+item.label+'.',3);
+    for(const item of attachmentPlan(c,d).filter(x=>x.missing))add('Добавьте приложение: '+item.label+'.',item.id==='need-valuation'?2:3,item.id==='need-valuation'?'valuation-evidence':'');
     const knownIds=new Set(creditPool(c,d).map(r=>r.id));
     if((d.grounds||[]).some(g=>['harm','preference'].includes(g))&&w.creditorIds.some(id=>!knownIds.has(id)))add('Часть выбранных обязательств отсутствует в текущем отчёте. Проверьте выбор после повторного импорта.',4);
     return [...new Map(out.map(x=>[x.text,x])).values()];
@@ -263,7 +263,7 @@
     return groups.join('\n\n');
   }
   function candidate(c,d){const w=ensure(d),a=answers(d); const patches={}; const add=(id,text)=>{patches[id]=text;};
-    add('title','ЗАЯВЛЕНИЕ\nо признании сделки недействительной и применении последствий её недействительности');
+    add('title',D().BLOCKS.find(b=>b.id==='title').template);
     add('debtor_info','Должник: {{DEBTOR_NAME}}. {{DEBTOR_REQUISITES}}. Адрес: {{DEBTOR_ADDRESS}}.');
     const chosen=(d.grounds||[]).filter(g=>grounds.includes(g));
     add('deal_circumstances',chosen.map(g=>`${D().GROUNDS.find(x=>x.id===g).law}: ${period(c,d,g).text}`).join('\n')+(d.circumstances?'\n'+d.circumstances:''));

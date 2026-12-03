@@ -1090,7 +1090,7 @@ group('Миграция старого дела');
   const marked = S.buildDocument(db, c, d, { mark: true, statement: st });
   ok('меток незаполненного нет', !marked.some((p) => p.kind === 'p' && p.text.includes(S.MISS_A)));
 
-  // Проверка перед выгрузкой в этом режиме говорит только о пустоте.
+  // Свободный текст можно выгрузить как черновик, но готовность требует ручной проверки.
   const v = S.validate(db, c, d, st);
   ok('проверка отмечена как свободная', v.free === true);
   eq('переменных не проверяем', v.missingVars.length, 0);

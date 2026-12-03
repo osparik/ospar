@@ -20,7 +20,7 @@
   }
   function unequalScreen(h){const {d,G,field}=h,w=G.ensure(d);
     const differentDate=G.validDate(d.valuation.date)&&G.validDate(d.date)&&d.valuation.date!==d.date;
-    return `<div class="card"><div class="interview-heading"><div><h2>Цена и встречное исполнение</h2><p class="lead">Сравниваем условия на дату сделки. Для п. 1 ст. 61.2 не требуется доказывать цель или знание контрагента.</p></div>${button('import-valuation','Загрузить оценку')}</div>
+    return `<div class="card" id="valuation-evidence"><div class="interview-heading"><div><h2>Цена и встречное исполнение</h2><p class="lead">Сравниваем условия на дату сделки. Для п. 1 ст. 61.2 не требуется доказывать цель или знание контрагента.</p></div>${button('import-valuation','Загрузить оценку')}</div>
       ${d.valuation.gratuitous||d.type==='donation'?`<p class="note warn">Если встречное исполнение не предусмотрено, проверьте применимость п. 2 ст. 61.2. Неоплата возмездного договора сама по себе не означает безвозмездность.</p>`:''}
       <div class="form">
         ${field({label:'Цена по договору, ₽',bind:'deal.valuation.contractPrice',value:d.valuation.contractPrice!==''?d.valuation.contractPrice:d.amount,money:true,hint:'Подставляется из сведений сделки; повторный ввод не нужен.'})}
