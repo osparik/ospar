@@ -193,19 +193,27 @@
    * авторазметку, но тогда узкая графа «Дней» растягивается на треть листа.
    * Шапка помечена tblHeader — при переносе на следующий лист она повторится.
    */
+  function tableWidths(t, width) {
+    const weights = t.head.map((_, i) => Number(t.widths?.[i]) > 0 ? Number(t.widths[i]) : 1);
+    const total = weights.reduce((a, b) => a + b, 0);
+    let used = 0;
+    return weights.map((weight, i) => {
+      const next = i === weights.length - 1 ? width : Math.round(width * weights.slice(0, i + 1).reduce((a,b)=>a+b,0) / total);
+      const value = next - used; used = next; return value;
+    });
+  }
+
   function tableXml(t, format) {
     const page = format ? format.page : PAGE;
     const width = page.w - page.left - page.right;
-    const weights = t.head.map((h, i) => (t.align && t.align[i] === 'left' ? 3 : 1));
-    const totalWeight = weights.reduce((a, b) => a + b, 0);
-    const widths = weights.map((w) => Math.round(width * w / totalWeight));
+    const widths = tableWidths(t, width);
 
     const cell = (text, i, opts) => {
       const jc = CELL_ALIGN[(t.align || [])[i]] || 'left';
       const rPr = opts && opts.bold ? '<w:rPr><w:b/></w:rPr>' : '';
       return `<w:tc><w:tcPr><w:tcW w:w="${widths[i]}" w:type="dxa"/></w:tcPr>` +
         `<w:p><w:pPr><w:spacing w:after="0" w:line="${format ? format.roles.body.line : 240}" w:lineRule="${format ? format.roles.body.lineRule : 'auto'}"/>` +
-        `<w:jc w:val="${jc}"/></w:pPr>` +
+        `<w:jc w:val="${jc}"/><w:wordWrap w:val="1"/></w:pPr>` +
         `<w:r>${rPr}<w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p></w:tc>`;
     };
 
@@ -217,7 +225,7 @@
       .map((k) => `<w:${k} w:val="single" w:sz="4" w:space="0" w:color="000000"/>`).join('');
 
     return '<w:tbl>' +
-      `<w:tblPr><w:tblW w:w="${width}" w:type="dxa"/><w:tblBorders>${borders}</w:tblBorders>` +
+      `<w:tblPr><w:tblW w:w="${width}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>${borders}</w:tblBorders>` +
       '<w:tblCellMar><w:left w:w="57" w:type="dxa"/><w:right w:w="57" w:type="dxa"/></w:tblCellMar>' +
       '</w:tblPr>' +
       '<w:tblGrid>' + widths.map((w) => `<w:gridCol w:w="${w}"/>`).join('') + '</w:tblGrid>' +
@@ -348,8 +356,10 @@
 
   /** Таблица целиком — для предпросмотра, где резать по страницам не нужно. */
   const tableStyle = f => f ? ` style="font-family:'${esc(f.roles.body.font)}';font-size:${f.roles.body.size}pt;line-height:${f.roles.body.lineRule==='auto'?f.roles.body.line/240:f.roles.body.line/20+'pt'}"` : '';
+  const tableStart = (t, format) => '<table class="dt"' + tableStyle(format) + '><colgroup>' +
+    tableWidths(t, 10000).map(width => `<col style="width:${width/100}%">`).join('') + '</colgroup>';
   const tableHtml = (t, format) =>
-    '<table class="dt"' + tableStyle(format) + '><thead><tr>' + cellsHtml(t.head, t.align, 'th') + '</tr></thead><tbody>' +
+    tableStart(t, format) + '<thead><tr>' + cellsHtml(t.head, t.align, 'th') + '</tr></thead><tbody>' +
     t.rows.map((r) => '<tr>' + cellsHtml(r, t.align, 'td') + '</tr>').join('') +
     (t.total ? '<tr class="tot">' + cellsHtml(t.total, t.align, 'td') + '</tr>' : '') +
     '</tbody></table>' + (t.note ? `<p class="dnote">${esc(t.note)}</p>` : '');
@@ -381,7 +391,7 @@
         : globalThis.ZFormat ? globalThis.ZFormat.paragraphHtml(item.p, format, esc(item.p.text)) : paraHtml(item.p, item.i);
     }
     const t = item.table;
-    return '<table class="dt"' + tableStyle(format) + '><thead><tr>' +
+    return tableStart(t, format) + '<thead><tr>' +
       cellsHtml(t.head, t.align, 'th') + '</tr></thead><tbody><tr' +
       (item.total ? ' class="tot"' : '') + '>' + cellsHtml(item.cells, t.align, 'td') +
       '</tr></tbody></table>';
@@ -414,7 +424,7 @@
     headBox.className = 'docmeasure';
     headBox.style.width = (sheet.w - sheet.left - sheet.right) + 'mm';
     headBox.innerHTML = items.map((it) => '<div class="mi">' +
-      (it.type === 'row' ? '<table class="dt"' + tableStyle(format) + '><thead><tr>' +
+      (it.type === 'row' ? tableStart(it.table, format) + '<thead><tr>' +
         cellsHtml(it.table.head, it.table.align, 'th') + '</tr></thead></table>' : '') + '</div>').join('');
     doc.body.appendChild(headBox);
     const headHeights = [...headBox.children].map((n) => n.getBoundingClientRect().height);
@@ -449,7 +459,7 @@
     let open = null;
     const close = () => {
       if (!open) return;
-      out.push('<table class="dt"' + tableStyle(format) + '><thead><tr>' + cellsHtml(open.t.head, open.t.align, 'th') +
+      out.push(tableStart(open.t, format) + '<thead><tr>' + cellsHtml(open.t.head, open.t.align, 'th') +
         '</tr></thead><tbody>' + open.rows.join('') + '</tbody></table>');
       open = null;
     };

@@ -179,7 +179,7 @@
     const money=v=>num(v)==null?'не установлено':D().money(v)+' ₽';
     const cells=rows.map(r=>[r.name||'Кредитор не указан',[r.number||'—',r.date?'возникло '+D().dateShort(r.date):'',r.due?'срок '+D().dateShort(r.due):''].filter(Boolean).join('; '),money(r.amount),r.since?D().dateShort(r.since):'не установлена',money(r.overdue),r.snapshot||r.asOf||'не указана',r.rtk==='yes'?`Включён: ${r.rtkDate||'дата не указана'}, ${r.rtkAct||'акт не указан'}`:r.rtk==='no'?'Не включён':'Статус РТК не установлен',r.sourceText||'Источник не указан']);
     if(!cells.length)return [];
-    if(format==='table')return [{kind:'table',id:'guide_creditors',head:['Кредитор','Обязательство','Сумма','Просрочка с','Просрочено','Дата сведений','РТК','Источник'],align:['left','left','right','left','right','left','left','left'],rows:cells}];
+    if(format==='table')return [{kind:'table',id:'guide_creditors',widths:[14,18,12,12,12,12,10,10],head:['Кредитор','Обязательство','Сумма','Просрочка с','Просрочено','Дата сведений','РТК','Источник'],align:['left','left','right','left','right','left','left','left'],rows:cells}];
     return cells.map(row=>({kind:'p',text:row.join('; ')+'.',align:'justify',blockId:'guide_creditors'}));
   }
   function reportLabel(c){return 'Кредитный отчёт ОКБ'+(c.okb?.reportDate?' от '+D().dateShort(c.okb.reportDate):'')+(c.okb?.fileName?' («'+c.okb.fileName+'»)':'');}

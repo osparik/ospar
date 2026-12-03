@@ -289,7 +289,8 @@ tr.click{cursor:pointer}
 .paper p.b{font-weight:700}
 .paper .miss{background:var(--acc-wash);color:var(--acc);border-radius:3px;padding:0 5px;
   font-family:Onest,system-ui,sans-serif;font-size:11.5px;white-space:nowrap}
-.paper .dt{width:100%;border-collapse:collapse;font-size:.8em;margin:.5em 0;text-indent:0}
+.paper .dt{width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse;font-size:.8em;margin:.5em 0;text-indent:0}
+.paper .dt th,.paper .dt td,.sheetbody .dt th,.sheetbody .dt td,.docmeasure .dt th,.docmeasure .dt td{white-space:normal;overflow-wrap:anywhere;word-break:normal;min-width:0}
 .paper .dt th,.paper .dt td{border:1px solid #9a9a9a;padding:3px 5px;vertical-align:top;background:none}
 .paper .dt th{font-weight:700;text-align:center;background:#F4F1EC}
 .paper .dt .left{text-align:left}.paper .dt .right{text-align:right}.paper .dt .center{text-align:center}
@@ -420,13 +421,13 @@ tr.click{cursor:pointer}
   .page{padding:0 14px}
   .modal{padding:0}
   .modal .box{border-radius:0;min-height:100vh;padding:18px 15px}
-  table,thead,tbody,th,td,tr{display:block}
-  thead{display:none}
-  td{border:0;padding:2px 0}
-  tbody tr{border-bottom:1px solid var(--line);padding:12px 16px}
-  tbody tr:hover td{background:none}
-  td.r{text-align:left}
-  td[data-l]::before{content:attr(data-l) ": ";color:var(--ink-3);font-size:12px}
+  table:not(.dt),table:not(.dt) :is(thead,tbody,th,td,tr){display:block}
+  table:not(.dt) thead{display:none}
+  table:not(.dt) td{border:0;padding:2px 0}
+  table:not(.dt) tbody tr{border-bottom:1px solid var(--line);padding:12px 16px}
+  table:not(.dt) tbody tr:hover td{background:none}
+  table:not(.dt) td.r{text-align:left}
+  table:not(.dt) td[data-l]::before{content:attr(data-l) ": ";color:var(--ink-3);font-size:12px}
   .rowact{justify-content:flex-start;margin-top:6px}
   .sheets{padding:8px;max-height:none}
 }
@@ -532,7 +533,7 @@ select{appearance:none;padding-right:36px;background-image:url("data:image/svg+x
 <nav class="path" id="path" aria-label="Текущий раздел"></nav>
 <main class="page" id="app"></main>
 </div>
-<footer class="build-version"><span>osparik · версия 2.6.2</span>
+<footer class="build-version"><span>osparik · версия 2.6.3</span>
   <svg class="silver-ornaments holiday-decor" viewBox="0 0 80 90" aria-hidden="true" focusable="false">
     <path d="M20 0v22M47 4v25" stroke="#8c8a9d" stroke-width=".7"/>
     <rect x="16" y="22" width="8" height="5" rx="1.5" fill="#c0bdcf"/><circle cx="20" cy="39" r="15" fill="url(#lavender-ball)"/>
