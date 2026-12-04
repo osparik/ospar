@@ -404,8 +404,9 @@
     const hasOldSignature = !!(c.presentation && c.presentation.signature);
     return `<div class="card"><h3>Оформление печатной формы</h3>
       <p>${esc(f.roles.body.font)}, ${f.roles.body.size} пт. Поля и параметры абзацев перенесены из загруженного DOCX.</p>
-      ${f.signature ? `<p>Факсимиле ФУ этого дела:</p>${F.imageHtml(f.signature)}
-        <button class="btn btn-sm" data-act="remove-facsimile">Не использовать подпись</button>` :
+      ${f.signature ? `<p>Факсимиле ФУ этого дела:</p><div class="facsimile-preview">
+        <div class="facsimile-paper">${F.imageHtml(f.signature)}</div>
+        <button class="btn btn-sm" data-act="remove-facsimile">Не использовать подпись</button></div>` :
         `<p class="hint">${hasOldSignature ? 'ФУ изменился — прежняя подпись отключена. Загрузите форму текущего ФУ.' : 'Факсимильная подпись не выбрана.'}</p>`}
       <p class="hint">Для смены оформления или подписи загрузите новую печатную форму. Данные остаются в этом браузере.</p></div>`;
   }
