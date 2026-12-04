@@ -112,4 +112,28 @@ test('legacy contract date no longer changes periods, insurance chronology or va
  d.performance.date='2025-04-01';assert.ok(!S.validate(db,c,d).warnings.some(x=>/Дата исполнения|Дата договора/.test(x)));
  S.migrate(db);assert.equal(d.guide.dateBasis,'date');assert.equal(d.contractDate,'2026-05-01');
 });
+test('claims omit automatic fee recovery in defaults, saved overrides and exports',()=>{
+ const {db,c,d}=sample(),st=S.mainStatement(d);S.statementBlocks(db,c,d,st);
+ const defaultText=ZData.BLOCKS.find(b=>b.id==='claims').template;
+ assert.equal(S.splitClaims(defaultText).items.length,2);assert.ok(!defaultText.includes('расходы по уплате'));
+ const old=defaultText+'\n3. Взыскать с {{COUNTERPARTY_SHORT}} расходы по уплате государственной пошлины.';
+ db.edits.claims=old;st.blocks.find(b=>b.id==='claims').text=old+'\n4. Ручное требование.';
+ let output=S.buildDocument(db,c,d,{statement:st});assert.ok(!output.some(p=>p.text?.includes('расходы по уплате')));assert.ok(output.some(p=>p.text==='3. Ручное требование.'));
+ assert.ok(!S.library(db).find(b=>b.id==='claims').template.includes('расходы по уплате'));
+ assert.ok(!ZDoc.documentXml(output).includes('расходы по уплате'));
+ assert.match(ZData.BLOCKS.find(b=>b.id==='petition_claims').template,/Отсрочить уплату/);
+});
+test('custom claims persist through guide updates, saving and version restore',()=>{
+ const {db,c,d}=sample(),st=S.mainStatement(d);st.guide={baseline:{}};S.statementBlocks(db,c,d,st);
+ let patches=G.candidate(c,d);G.apply(st,patches,Object.keys(patches),c,d);
+ const b=st.blocks.find(b=>b.id==='claims');b.claimItems=['Первое требование по объекту {{OBJECT_DESCRIPTION}}.','Второе требование ТЕСТ.'];
+ const version=S.saveVersion(db,c,d,st,'Требования');
+ b.claimItems.splice(0,1);S.setGrounds(d,['unequal']);patches=G.candidate(c,d);G.apply(st,patches,Object.keys(patches),c,d);
+ let text=S.buildDocument(db,c,d,{statement:st}).filter(p=>p.blockId==='claims').map(p=>p.text).join('\n');
+ assert.match(text,/1\. Второе требование ТЕСТ/);assert.ok(!text.includes('2. '));assert.ok(!text.includes('расходы по уплате'));
+ const saved=S.migrate(JSON.parse(JSON.stringify(db)));assert.deepEqual(saved.cases[0].deals[0].statements[0].blocks.find(b=>b.id==='claims').claimItems,b.claimItems);
+ S.restoreVersion(st,version.id);assert.equal(st.blocks.find(b=>b.id==='claims').claimItems.length,2);
+ const other=S.newStatement('statement');S.statementBlocks(db,c,d,other);assert.equal(other.blocks.find(b=>b.id==='claims').claimItems,undefined);
+ st.blocks.find(b=>b.id==='claims').claimItems=[];assert.ok(S.validate(db,c,d,st).errors.some(e=>e.field.includes('Требования')));
+});
 console.log(`Проверок помощника: ${count}`);

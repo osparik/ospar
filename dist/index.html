@@ -530,6 +530,11 @@ label.lb{color:var(--ink-2)}
 @media(max-width:430px){.top .in{gap:12px}.top-nav{width:100%;margin:0}.top-nav a,.top-nav button{flex:1;justify-content:center}.brand-mark{transform:rotate(34deg) scale(.85)}.print-form-row>span>.ui-icon{display:none}.document-actions{grid-column:1/-1;justify-content:flex-end}.case-document{gap:12px}.case-browser{padding-top:16px}.workspace-empty{padding-left:0;padding-right:0}.workspace-empty h2{font-size:24px}}
 @media print{.app-shell{border:0;margin:0;box-shadow:none;background:#fff;overflow:visible}.holiday-decor,.holiday-assets,.build-version,.top,#path{display:none!important}body.printmode{background:#fff;color:#111}.paper,.sheet{color:#111;background:#fff}}
 .storage-notice{position:fixed;inset:0;z-index:10000;background:#17191fe8;display:grid;place-items:center;padding:24px}.storage-notice>div{max-width:520px;background:var(--surface);color:var(--ink);border:1px solid var(--line-2);padding:28px;border-radius:16px}.storage-notice p{line-height:1.6;color:var(--ink-2)}
+.builder-tabs{margin-bottom:16px;display:flex;flex-wrap:wrap}
+.claims-editor{min-width:0}.claim-item{padding:18px 0;border-bottom:1px solid var(--line);margin-bottom:18px}
+.claim-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.claim-heading .lb{margin:0}.claims-editor textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:130px}
+.claim-item>.linkbtn{margin-top:10px}
 </style>
 </head>
 <body class="graphite home-screen">
@@ -548,7 +553,7 @@ label.lb{color:var(--ink-2)}
 <nav class="path" id="path" aria-label="Текущий раздел"></nav>
 <main class="page" id="app"></main>
 </div>
-<footer class="build-version"><span>osparik · версия 2.6.5</span>
+<footer class="build-version"><span>osparik · версия 2.6.6</span>
   <svg class="silver-ornaments holiday-decor" viewBox="0 0 80 90" aria-hidden="true" focusable="false">
     <path d="M20 0v22M47 4v25" stroke="#8c8a9d" stroke-width=".7"/>
     <rect x="16" y="22" width="8" height="5" rx="1.5" fill="#c0bdcf"/><circle cx="20" cy="39" r="15" fill="url(#lavender-ball)"/>
@@ -2516,8 +2521,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
         'заключённый(ую) между {{DEBTOR_SHORT}} и {{COUNTERPARTY_SHORT}}.\n' +
         '2. Применить последствия недействительности сделки: обязать {{COUNTERPARTY_SHORT}} возвратить ' +
         'в конкурсную массу {{DEBTOR_SHORT}} {{OBJECT_DESCRIPTION}}, а при невозможности возврата ' +
-        'в натуре — взыскать его действительную стоимость в размере {{OBJECT_VALUE}} руб.\n' +
-        '3. Взыскать с {{COUNTERPARTY_SHORT}} расходы по уплате государственной пошлины.'
+        'в натуре — взыскать его действительную стоимость в размере {{OBJECT_VALUE}} руб.'
     },
     {
       id: 'fee',
@@ -4891,12 +4895,40 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
 
   /* ================= блоки заявления ================= */
 
+  // Удаляем только точную формулировку прежнего автоматического пункта.
+  function cleanClaims(template) {
+    const original = String(template || '');
+    const clean = original.replace(/(?:^|\n)[ \t]*3\. Взыскать с \{\{COUNTERPARTY_SHORT\}\} расходы по уплате государственной пошлины\.[ \t]*(?=\n|$)/g, '');
+    if (clean === original) return clean;
+    const parsed = splitClaims(clean);
+    return parsed.items ? joinClaims(parsed.prefix, parsed.items) : clean;
+  }
+
+  function splitClaims(template) {
+    const text = String(template || '');
+    const starts = [...text.matchAll(/^[ \t]*\d+[.)][ \t]+/gm)];
+    if (!starts.length) return { prefix: text, items: null };
+    return {
+      prefix: text.slice(0, starts[0].index).trimEnd(),
+      items: starts.map((m, i) => text.slice(m.index + m[0].length, starts[i + 1]?.index ?? text.length).trim())
+    };
+  }
+
+  function joinClaims(prefix, items) {
+    return String(prefix || '').trimEnd() + '\n\n' + items.map((text, i) => (i + 1) + '. ' + text).join('\n');
+  }
+
+  function claimsTemplate(template, items) {
+    const clean = cleanClaims(template);
+    return Array.isArray(items) ? joinClaims(splitClaims(clean).prefix, items) : clean;
+  }
+
   /** Библиотека = стандартные блоки (с учётом правок) + пользовательские. */
   function library(db, kind) {
     const has = (id) => Object.prototype.hasOwnProperty.call(db.edits || {}, id);
     const std = D.BLOCKS.map((b) => Object.assign({}, b, {
       kinds: b.kinds || ['statement'],
-      template: cleanDealTemplate(has(b.id) ? db.edits[b.id] : b.template),
+      template: cleanDealTemplate(b.id === 'claims' ? cleanClaims(has(b.id) ? db.edits[b.id] : b.template) : (has(b.id) ? db.edits[b.id] : b.template)),
       edited: has(b.id)
     }));
     const own = (db.customBlocks || []).map((b) =>
@@ -4955,8 +4987,8 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
         id: b.id, name: b.name, description: b.description || '', group: b.group || 'Прочее',
         align: b.align || 'justify', bold: !!b.bold, required: !!b.required,
         condition: b.condition || '', auto: b.auto || '', custom: !!b.custom, edited: !!b.edited,
-        template: cleanDealTemplate(x.text != null ? x.text : b.template),
-        overridden: x.text != null,
+        template: cleanDealTemplate(b.id === 'claims' ? claimsTemplate(x.text != null ? x.text : b.template, x.claimItems) : (x.text != null ? x.text : b.template)),
+        overridden: x.text != null || Array.isArray(x.claimItems),
         enabled: !!x.enabled,
         available: b.condition ? evalCondition(b.condition, ctx) : true
       };
@@ -5125,6 +5157,10 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     if(st.guide&&globalThis.ZGuide?.needsUpdate(st,kase,deal))warnings.push('Ответы или приложения изменились после сборки. Обновите заявление из помощника и проверьте ручные правки.');
 
     // Незаполненные переменные включённых блоков
+    const claims = blocks.find(b => b.id === 'claims');
+    if (claims?.enabled && Array.isArray(claims.ref.claimItems) && (!claims.ref.claimItems.length || claims.ref.claimItems.some(text => !text.trim()))) {
+      errors.push({ field: 'Текст каждого пункта во вкладке «Требования»', where: 'builder' });
+    }
     const vars = context(db, kase, deal, st.kind);
     const missing = new Set();
     for (const b of blocks) if (b.enabled) for (const n of missingVars(b.template, vars)) missing.add(n);
@@ -5222,7 +5258,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     documentLine, attachments,
     newBank, included, bankTitle, accountsTotal, accountsBanksText, accountsAttachments,
     applyFns, applyStatement,
-    library, statementBlocks, buildDocument, documentText, autoTable,
+    library, statementBlocks, buildDocument, documentText, autoTable, splitClaims, joinClaims,
     isFree, enterFree, exitFree, newPara,
     validate, saveVersion, restoreVersion, diffLines, cloneDeal,
     MISS_A, MISS_B
@@ -6281,6 +6317,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
   let homeTab = 'documents';
   let find = '';                              // строка поиска в реестре дел
   let openBlocks = new Set();
+  let builderTab = 'sections';
 
   function parseHash() {
     const raw = String(location.hash || '').replace(/^#\/?/, '');
@@ -7267,6 +7304,8 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     const versions = st.versions.length;
     const others = d.statements.filter((x) => x.id !== st.id);
     const free = S.isFree(st);
+    const claims = st.kind === 'statement' ? blocks.find(b => b.id === 'claims') : null;
+    const claimsOpen = !!claims && builderTab === 'claims';
 
     return `<div class="docbar">
         <span class="which">${others.map((x) => `<button class="tab" data-go="#/builder/${c.id}/${d.id}/${x.id}">${esc(S.kindOf(x).short)}</button>`).join('')}
@@ -7282,6 +7321,11 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
       <div class="builder">
         <div class="bcol-form">
           ${free ? freeRail(st) : `
+          ${claims ? `<div class="tabs builder-tabs" aria-label="Настройки заявления">
+            <button class="tab${claimsOpen ? '' : ' on'}" data-act="builder-tab" data-id="sections" aria-pressed="${!claimsOpen}">Разделы</button>
+            <button class="tab${claimsOpen ? ' on' : ''}" data-act="builder-tab" data-id="claims" aria-pressed="${claimsOpen}">Требования</button>
+          </div>` : ''}
+          ${claimsOpen ? claimsEditor(claims) : `
           <div class="blocks">
             <div class="bh"><h3>Разделы</h3>
               <p class="m">включено ${on} из ${blocks.length}</p></div>
@@ -7298,7 +7342,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
           <div class="railacts">
             <button class="linkbtn" data-act="reset-blocks">Собрать заново по основаниям</button>
             <button class="linkbtn" data-go="#/blocks">Библиотека блоков</button>
-          </div>`}
+          </div>`}`}
         </div>
 
         <div class="bcol-paper">
@@ -7311,6 +7355,41 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
           <div class="check" id="check">${checkPanel(c, d, st)}</div>
         </div>
       </div>`;
+  }
+
+  function claimsEditor(block) {
+    const parsed = S.splitClaims(block.template);
+    const items = block.ref.claimItems || parsed.items;
+    if (!items) return `<div class="card"><h3>Требования</h3>
+      <p class="hint">В этом заявлении требования записаны сплошным текстом. Здесь можно изменить его целиком.</p>
+      <label class="lb" for="claims-text">Просительная часть</label>
+      <textarea id="claims-text" data-blocktext="claims" rows="14">${esc(block.template)}</textarea>
+      <button class="btn btn-sm" data-act="insert-var" data-id="claims">Вставить переменную</button></div>`;
+    return `<div class="card claims-editor"><h3>Требования</h3>
+      <p class="hint">Правки сохраняются в этом заявлении. Нумерация обновляется автоматически.</p>
+      ${!block.enabled ? '<label class="chk"><input type="checkbox" data-act="toggle-block" data-id="claims"><span>Включить требования в заявление</span></label>' : ''}
+      ${items.map((text, i) => `<div class="claim-item">
+        <div class="claim-heading"><label class="lb" for="claim-${i}">Требование ${i + 1}</label>
+          <button class="linkbtn" data-act="claim-remove" data-id="${i}" aria-label="Удалить требование ${i + 1}">Удалить</button></div>
+        <textarea id="claim-${i}" data-claim-index="${i}" rows="6">${esc(text)}</textarea>
+        <button class="linkbtn" data-act="claim-var" data-id="${i}">Вставить переменную</button>
+      </div>`).join('')}
+      ${items.length ? '' : '<p class="note warn">Добавьте хотя бы одно требование.</p>'}
+      <button class="btn" data-act="claim-add">Добавить требование</button>
+    </div>`;
+  }
+
+  function editClaims(change) {
+    const c = currentCase(), d = currentDeal(), st = currentDoc();
+    if (!st || S.isFree(st)) return;
+    const block = S.statementBlocks(db, c, d, st).find(b => b.id === 'claims');
+    if (!block) return;
+    const items = [...(block.ref.claimItems || S.splitClaims(block.template).items || [])];
+    change(items);
+    block.ref.claimItems = items;
+    block.ref.enabled = true;
+    st.status = 'draft';
+    save(); refreshBuilder();
   }
 
   /** Раздел не относится к выбранным основаниям и выключен. */
@@ -8440,6 +8519,11 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
   document.addEventListener('input', (e) => {
     const el = e.target;
 
+    if (el.dataset.claimIndex !== undefined) {
+      editClaims(items => { items[Number(el.dataset.claimIndex)] = el.value; });
+      return;
+    }
+
     if (el.id === 'find') {
       find = el.value;
       refreshRegistry();
@@ -8459,7 +8543,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
       if (!d) return;
       const st = currentDoc();
       const ref = st && st.blocks.find((b) => b.id === el.dataset.blocktext);
-      if (ref) { ref.text = el.value; save(); refreshBuilder(); }
+      if (ref) { ref.text = el.value; if (ref.id === 'claims') delete ref.claimItems; save(); refreshBuilder(); }
       return;
     }
 
@@ -8699,6 +8783,25 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
         render();
         break;
 
+      case 'builder-tab':
+        builderTab = id === 'claims' ? 'claims' : 'sections';
+        render();
+        break;
+      case 'claim-add':
+        editClaims(items => items.push(''));
+        render();
+        $$('.claims-editor textarea').at(-1)?.focus();
+        break;
+      case 'claim-remove':
+        editClaims(items => items.splice(Number(id), 1));
+        render();
+        break;
+      case 'claim-var': {
+        const ta = $(`[data-claim-index="${id}"]`);
+        if (ta) varsModal(ta);
+        break;
+      }
+
       case 'insert-var': {
         const ta = $(`[data-blocktext="${id}"]`);
         if (ta) varsModal(ta);
@@ -8708,15 +8811,17 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
       case 'reset-block': {
         const st = currentDoc();
         const ref = st && st.blocks.find((b) => b.id === id);
-        if (ref) { ref.text = null; saveNow(); render(); }
+        if (ref) { ref.text = null; if (ref.id === 'claims') delete ref.claimItems; saveNow(); render(); }
         break;
       }
 
       case 'reset-blocks':
         confirmBox('Собрать состав блоков заново по ответам на вопросы? Ручные правки состава пропадут.', () => {
           const st = currentDoc();
+          const claims = st.blocks.find(b => b.id === 'claims');
           st.blocks = [];
           S.statementBlocks(db, c, d, st);
+          if (Array.isArray(claims?.claimItems)) st.blocks.find(b => b.id === 'claims').claimItems = claims.claimItems;
           saveNow(); render();
         });
         break;

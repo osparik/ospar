@@ -930,12 +930,40 @@
 
   /* ================= блоки заявления ================= */
 
+  // Удаляем только точную формулировку прежнего автоматического пункта.
+  function cleanClaims(template) {
+    const original = String(template || '');
+    const clean = original.replace(/(?:^|\n)[ \t]*3\. Взыскать с \{\{COUNTERPARTY_SHORT\}\} расходы по уплате государственной пошлины\.[ \t]*(?=\n|$)/g, '');
+    if (clean === original) return clean;
+    const parsed = splitClaims(clean);
+    return parsed.items ? joinClaims(parsed.prefix, parsed.items) : clean;
+  }
+
+  function splitClaims(template) {
+    const text = String(template || '');
+    const starts = [...text.matchAll(/^[ \t]*\d+[.)][ \t]+/gm)];
+    if (!starts.length) return { prefix: text, items: null };
+    return {
+      prefix: text.slice(0, starts[0].index).trimEnd(),
+      items: starts.map((m, i) => text.slice(m.index + m[0].length, starts[i + 1]?.index ?? text.length).trim())
+    };
+  }
+
+  function joinClaims(prefix, items) {
+    return String(prefix || '').trimEnd() + '\n\n' + items.map((text, i) => (i + 1) + '. ' + text).join('\n');
+  }
+
+  function claimsTemplate(template, items) {
+    const clean = cleanClaims(template);
+    return Array.isArray(items) ? joinClaims(splitClaims(clean).prefix, items) : clean;
+  }
+
   /** Библиотека = стандартные блоки (с учётом правок) + пользовательские. */
   function library(db, kind) {
     const has = (id) => Object.prototype.hasOwnProperty.call(db.edits || {}, id);
     const std = D.BLOCKS.map((b) => Object.assign({}, b, {
       kinds: b.kinds || ['statement'],
-      template: cleanDealTemplate(has(b.id) ? db.edits[b.id] : b.template),
+      template: cleanDealTemplate(b.id === 'claims' ? cleanClaims(has(b.id) ? db.edits[b.id] : b.template) : (has(b.id) ? db.edits[b.id] : b.template)),
       edited: has(b.id)
     }));
     const own = (db.customBlocks || []).map((b) =>
@@ -994,8 +1022,8 @@
         id: b.id, name: b.name, description: b.description || '', group: b.group || 'Прочее',
         align: b.align || 'justify', bold: !!b.bold, required: !!b.required,
         condition: b.condition || '', auto: b.auto || '', custom: !!b.custom, edited: !!b.edited,
-        template: cleanDealTemplate(x.text != null ? x.text : b.template),
-        overridden: x.text != null,
+        template: cleanDealTemplate(b.id === 'claims' ? claimsTemplate(x.text != null ? x.text : b.template, x.claimItems) : (x.text != null ? x.text : b.template)),
+        overridden: x.text != null || Array.isArray(x.claimItems),
         enabled: !!x.enabled,
         available: b.condition ? evalCondition(b.condition, ctx) : true
       };
@@ -1164,6 +1192,10 @@
     if(st.guide&&globalThis.ZGuide?.needsUpdate(st,kase,deal))warnings.push('Ответы или приложения изменились после сборки. Обновите заявление из помощника и проверьте ручные правки.');
 
     // Незаполненные переменные включённых блоков
+    const claims = blocks.find(b => b.id === 'claims');
+    if (claims?.enabled && Array.isArray(claims.ref.claimItems) && (!claims.ref.claimItems.length || claims.ref.claimItems.some(text => !text.trim()))) {
+      errors.push({ field: 'Текст каждого пункта во вкладке «Требования»', where: 'builder' });
+    }
     const vars = context(db, kase, deal, st.kind);
     const missing = new Set();
     for (const b of blocks) if (b.enabled) for (const n of missingVars(b.template, vars)) missing.add(n);
@@ -1261,7 +1293,7 @@
     documentLine, attachments,
     newBank, included, bankTitle, accountsTotal, accountsBanksText, accountsAttachments,
     applyFns, applyStatement,
-    library, statementBlocks, buildDocument, documentText, autoTable,
+    library, statementBlocks, buildDocument, documentText, autoTable, splitClaims, joinClaims,
     isFree, enterFree, exitFree, newPara,
     validate, saveVersion, restoreVersion, diffLines, cloneDeal,
     MISS_A, MISS_B

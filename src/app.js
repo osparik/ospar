@@ -84,6 +84,7 @@
   let homeTab = 'documents';
   let find = '';                              // строка поиска в реестре дел
   let openBlocks = new Set();
+  let builderTab = 'sections';
 
   function parseHash() {
     const raw = String(location.hash || '').replace(/^#\/?/, '');
@@ -1070,6 +1071,8 @@
     const versions = st.versions.length;
     const others = d.statements.filter((x) => x.id !== st.id);
     const free = S.isFree(st);
+    const claims = st.kind === 'statement' ? blocks.find(b => b.id === 'claims') : null;
+    const claimsOpen = !!claims && builderTab === 'claims';
 
     return `<div class="docbar">
         <span class="which">${others.map((x) => `<button class="tab" data-go="#/builder/${c.id}/${d.id}/${x.id}">${esc(S.kindOf(x).short)}</button>`).join('')}
@@ -1085,6 +1088,11 @@
       <div class="builder">
         <div class="bcol-form">
           ${free ? freeRail(st) : `
+          ${claims ? `<div class="tabs builder-tabs" aria-label="Настройки заявления">
+            <button class="tab${claimsOpen ? '' : ' on'}" data-act="builder-tab" data-id="sections" aria-pressed="${!claimsOpen}">Разделы</button>
+            <button class="tab${claimsOpen ? ' on' : ''}" data-act="builder-tab" data-id="claims" aria-pressed="${claimsOpen}">Требования</button>
+          </div>` : ''}
+          ${claimsOpen ? claimsEditor(claims) : `
           <div class="blocks">
             <div class="bh"><h3>Разделы</h3>
               <p class="m">включено ${on} из ${blocks.length}</p></div>
@@ -1101,7 +1109,7 @@
           <div class="railacts">
             <button class="linkbtn" data-act="reset-blocks">Собрать заново по основаниям</button>
             <button class="linkbtn" data-go="#/blocks">Библиотека блоков</button>
-          </div>`}
+          </div>`}`}
         </div>
 
         <div class="bcol-paper">
@@ -1114,6 +1122,41 @@
           <div class="check" id="check">${checkPanel(c, d, st)}</div>
         </div>
       </div>`;
+  }
+
+  function claimsEditor(block) {
+    const parsed = S.splitClaims(block.template);
+    const items = block.ref.claimItems || parsed.items;
+    if (!items) return `<div class="card"><h3>Требования</h3>
+      <p class="hint">В этом заявлении требования записаны сплошным текстом. Здесь можно изменить его целиком.</p>
+      <label class="lb" for="claims-text">Просительная часть</label>
+      <textarea id="claims-text" data-blocktext="claims" rows="14">${esc(block.template)}</textarea>
+      <button class="btn btn-sm" data-act="insert-var" data-id="claims">Вставить переменную</button></div>`;
+    return `<div class="card claims-editor"><h3>Требования</h3>
+      <p class="hint">Правки сохраняются в этом заявлении. Нумерация обновляется автоматически.</p>
+      ${!block.enabled ? '<label class="chk"><input type="checkbox" data-act="toggle-block" data-id="claims"><span>Включить требования в заявление</span></label>' : ''}
+      ${items.map((text, i) => `<div class="claim-item">
+        <div class="claim-heading"><label class="lb" for="claim-${i}">Требование ${i + 1}</label>
+          <button class="linkbtn" data-act="claim-remove" data-id="${i}" aria-label="Удалить требование ${i + 1}">Удалить</button></div>
+        <textarea id="claim-${i}" data-claim-index="${i}" rows="6">${esc(text)}</textarea>
+        <button class="linkbtn" data-act="claim-var" data-id="${i}">Вставить переменную</button>
+      </div>`).join('')}
+      ${items.length ? '' : '<p class="note warn">Добавьте хотя бы одно требование.</p>'}
+      <button class="btn" data-act="claim-add">Добавить требование</button>
+    </div>`;
+  }
+
+  function editClaims(change) {
+    const c = currentCase(), d = currentDeal(), st = currentDoc();
+    if (!st || S.isFree(st)) return;
+    const block = S.statementBlocks(db, c, d, st).find(b => b.id === 'claims');
+    if (!block) return;
+    const items = [...(block.ref.claimItems || S.splitClaims(block.template).items || [])];
+    change(items);
+    block.ref.claimItems = items;
+    block.ref.enabled = true;
+    st.status = 'draft';
+    save(); refreshBuilder();
   }
 
   /** Раздел не относится к выбранным основаниям и выключен. */
@@ -2243,6 +2286,11 @@
   document.addEventListener('input', (e) => {
     const el = e.target;
 
+    if (el.dataset.claimIndex !== undefined) {
+      editClaims(items => { items[Number(el.dataset.claimIndex)] = el.value; });
+      return;
+    }
+
     if (el.id === 'find') {
       find = el.value;
       refreshRegistry();
@@ -2262,7 +2310,7 @@
       if (!d) return;
       const st = currentDoc();
       const ref = st && st.blocks.find((b) => b.id === el.dataset.blocktext);
-      if (ref) { ref.text = el.value; save(); refreshBuilder(); }
+      if (ref) { ref.text = el.value; if (ref.id === 'claims') delete ref.claimItems; save(); refreshBuilder(); }
       return;
     }
 
@@ -2502,6 +2550,25 @@
         render();
         break;
 
+      case 'builder-tab':
+        builderTab = id === 'claims' ? 'claims' : 'sections';
+        render();
+        break;
+      case 'claim-add':
+        editClaims(items => items.push(''));
+        render();
+        $$('.claims-editor textarea').at(-1)?.focus();
+        break;
+      case 'claim-remove':
+        editClaims(items => items.splice(Number(id), 1));
+        render();
+        break;
+      case 'claim-var': {
+        const ta = $(`[data-claim-index="${id}"]`);
+        if (ta) varsModal(ta);
+        break;
+      }
+
       case 'insert-var': {
         const ta = $(`[data-blocktext="${id}"]`);
         if (ta) varsModal(ta);
@@ -2511,15 +2578,17 @@
       case 'reset-block': {
         const st = currentDoc();
         const ref = st && st.blocks.find((b) => b.id === id);
-        if (ref) { ref.text = null; saveNow(); render(); }
+        if (ref) { ref.text = null; if (ref.id === 'claims') delete ref.claimItems; saveNow(); render(); }
         break;
       }
 
       case 'reset-blocks':
         confirmBox('Собрать состав блоков заново по ответам на вопросы? Ручные правки состава пропадут.', () => {
           const st = currentDoc();
+          const claims = st.blocks.find(b => b.id === 'claims');
           st.blocks = [];
           S.statementBlocks(db, c, d, st);
+          if (Array.isArray(claims?.claimItems)) st.blocks.find(b => b.id === 'claims').claimItems = claims.claimItems;
           saveNow(); render();
         });
         break;

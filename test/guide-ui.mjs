@@ -173,6 +173,15 @@ const lum=s=>color(s).map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**
 const contrast=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
 const marker=$('.paper .miss');assert.ok(marker);const markerStyle=w.getComputedStyle(marker);assert.ok(contrast(markerStyle.color,markerStyle.backgroundColor)>=4.5);
 const probe=w.document.createElement('button');probe.className='fb on';w.document.body.append(probe);const control=w.getComputedStyle(probe),rootStyle=w.getComputedStyle(w.document.documentElement);assert.ok(contrast(control.color,rootStyle.getPropertyValue('--acc').trim())>=4.5);probe.remove();
+// Claims are edited per statement; adding and deleting immediately updates the exported model.
+await click('[data-act="builder-tab"][data-id="claims"]');assert.equal($$('[data-claim-index]').length,2);
+assert.ok(!$('#paper').textContent.includes('расходы по уплате государственной пошлины'));
+await click('[data-act="claim-add"]');assert.equal($$('[data-claim-index]').length,3);
+const customClaim=$('[data-claim-index="2"]');customClaim.value='Тестовое дополнительное требование.';customClaim.dispatchEvent(new w.Event('input',{bubbles:true}));
+assert.match($('#paper').textContent,/3\. Тестовое дополнительное требование/);
+await click('[data-act="claim-remove"][data-id="1"]');assert.equal($$('[data-claim-index]').length,2);assert.match($('#paper').textContent,/2\. Тестовое дополнительное требование/);
+await click('[data-act="builder-tab"][data-id="sections"]');await click('[data-act="builder-tab"][data-id="claims"]');assert.equal($('[data-claim-index="1"]').value,'Тестовое дополнительное требование.');
+const beforeClaimsRoute=w.location.hash;w.location.hash='#/';await settle();w.location.hash=beforeClaimsRoute;await settle();assert.equal($('[data-claim-index="1"]').value,'Тестовое дополнительное требование.');
 await click('[data-act="toggle-free"]');$('#paper').dispatchEvent(new w.Event('input',{bubbles:true}));await settle();
 const freeSignature=data().cases.at(-1).deals[0].statements.find(st=>st.guide).free.items.find(p=>p.blockId==='sign'&&p.text.includes('\t'));assert.ok(freeSignature);assert.equal(freeSignature.text.split('\t').length,3);
 assert.deepEqual(errors.map(e=>e.message),[]);
