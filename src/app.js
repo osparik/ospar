@@ -308,8 +308,9 @@
 
   function homeCasePanel(c) {
     const shortGrounds = {unequal:'п. 1 ст. 61.2 · Неравноценность',harm:'п. 2 ст. 61.2 · Причинение вреда',preference:'ст. 61.3 · Предпочтение',sham:'ст. 170 ГК РФ · Мнимая или притворная сделка'};
-    return `<header class="case-detail-heading"><h2>${esc(S.partyName(S.debtorOf(c)) || 'Новый должник')}</h2>
-      <p>${esc(c.number || 'Номер дела не указан')}</p></header>
+    return `<header class="case-detail-heading"><div><h2>${esc(S.partyName(S.debtorOf(c)) || 'Новый должник')}</h2>
+      <p>${esc(c.number || 'Номер дела не указан')}</p></div>
+      <button class="btn danger" data-act="del-case" data-id="${attr(c.id)}">Удалить дело</button></header>
       <div class="workspace-tabs" role="tablist" aria-label="Сведения о деле">
         <button id="home-documents" role="tab" aria-controls="home-panel" aria-selected="${homeTab === 'documents'}" data-act="home-tab" data-id="documents">Заявления</button>
         <button id="home-data" role="tab" aria-controls="home-panel" aria-selected="${homeTab === 'data'}" data-act="home-tab" data-id="data">Данные дела</button>
@@ -1462,10 +1463,10 @@
   const note = (text) => openModal(`<h3>Сообщение</h3><p class="lead">${esc(text)}</p>
     <div class="foot"><button class="btn pri" data-act="modal-close">Понятно</button></div>`);
 
-  function confirmBox(text, onYes) {
+  function confirmBox(text, onYes, options = {}) {
     openModal(`<h3>Подтвердите</h3><p class="lead">${esc(text)}</p>
       <div class="foot"><button class="btn" data-act="modal-close">Отмена</button>
-      <button class="btn pri" id="confirm-yes">Да</button></div>`, (root, close) => {
+      <button class="btn ${options.danger ? 'danger' : 'pri'}" id="confirm-yes">${esc(options.label || 'Да')}</button></div>`, (root, close) => {
       $('#confirm-yes', root).addEventListener('click', () => { close(); onYes(); });
     });
   }
@@ -2445,12 +2446,20 @@
 
       case 'new-deal': newDeal(); break;
 
-      case 'del-case':
-        confirmBox('Удалить дело со всеми сделками и заявлениями?', () => {
-          db.cases = db.cases.filter((x) => x.id !== c.id);
-          saveNow(); go('#/');
-        });
+      case 'del-case': {
+        const target = id ? db.cases.find(x => x.id === id) : c;
+        if (!target) break;
+        const name = [S.partyName(S.debtorOf(target)), target.number].filter(Boolean).join(' · ') || 'без названия';
+        confirmBox('Удалить дело «' + name + '» со всеми сделками и заявлениями? Отменить удаление будет нельзя.', () => {
+          db.cases = db.cases.filter(x => x.id !== target.id);
+          selectedCaseId = homeCase()?.id || '';
+          homeTab = 'documents';
+          if (!saveNow()) return;
+          if (route.name === 'cases') { render(); ($('.case-choice.selected') || $('#find'))?.focus(); }
+          else go('#/');
+        }, { label: 'Удалить дело', danger: true });
         break;
+      }
 
       case 'del-deal':
         confirmBox('Удалить сделку вместе с заявлением?', () => {

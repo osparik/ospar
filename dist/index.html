@@ -535,6 +535,8 @@ label.lb{color:var(--ink-2)}
 .claim-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
 .claim-heading .lb{margin:0}.claims-editor textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:130px}
 .claim-item>.linkbtn{margin-top:10px}
+.case-detail-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.case-detail-heading>div{flex:1 1 240px;min-width:0}.case-detail-heading>.btn{flex:0 0 auto}
 </style>
 </head>
 <body class="graphite home-screen">
@@ -553,7 +555,7 @@ label.lb{color:var(--ink-2)}
 <nav class="path" id="path" aria-label="Текущий раздел"></nav>
 <main class="page" id="app"></main>
 </div>
-<footer class="build-version"><span>osparik · версия 2.6.6</span>
+<footer class="build-version"><span>osparik · версия 2.6.7</span>
   <svg class="silver-ornaments holiday-decor" viewBox="0 0 80 90" aria-hidden="true" focusable="false">
     <path d="M20 0v22M47 4v25" stroke="#8c8a9d" stroke-width=".7"/>
     <rect x="16" y="22" width="8" height="5" rx="1.5" fill="#c0bdcf"/><circle cx="20" cy="39" r="15" fill="url(#lavender-ball)"/>
@@ -6541,8 +6543,9 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
 
   function homeCasePanel(c) {
     const shortGrounds = {unequal:'п. 1 ст. 61.2 · Неравноценность',harm:'п. 2 ст. 61.2 · Причинение вреда',preference:'ст. 61.3 · Предпочтение',sham:'ст. 170 ГК РФ · Мнимая или притворная сделка'};
-    return `<header class="case-detail-heading"><h2>${esc(S.partyName(S.debtorOf(c)) || 'Новый должник')}</h2>
-      <p>${esc(c.number || 'Номер дела не указан')}</p></header>
+    return `<header class="case-detail-heading"><div><h2>${esc(S.partyName(S.debtorOf(c)) || 'Новый должник')}</h2>
+      <p>${esc(c.number || 'Номер дела не указан')}</p></div>
+      <button class="btn danger" data-act="del-case" data-id="${attr(c.id)}">Удалить дело</button></header>
       <div class="workspace-tabs" role="tablist" aria-label="Сведения о деле">
         <button id="home-documents" role="tab" aria-controls="home-panel" aria-selected="${homeTab === 'documents'}" data-act="home-tab" data-id="documents">Заявления</button>
         <button id="home-data" role="tab" aria-controls="home-panel" aria-selected="${homeTab === 'data'}" data-act="home-tab" data-id="data">Данные дела</button>
@@ -7695,10 +7698,10 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
   const note = (text) => openModal(`<h3>Сообщение</h3><p class="lead">${esc(text)}</p>
     <div class="foot"><button class="btn pri" data-act="modal-close">Понятно</button></div>`);
 
-  function confirmBox(text, onYes) {
+  function confirmBox(text, onYes, options = {}) {
     openModal(`<h3>Подтвердите</h3><p class="lead">${esc(text)}</p>
       <div class="foot"><button class="btn" data-act="modal-close">Отмена</button>
-      <button class="btn pri" id="confirm-yes">Да</button></div>`, (root, close) => {
+      <button class="btn ${options.danger ? 'danger' : 'pri'}" id="confirm-yes">${esc(options.label || 'Да')}</button></div>`, (root, close) => {
       $('#confirm-yes', root).addEventListener('click', () => { close(); onYes(); });
     });
   }
@@ -8678,12 +8681,20 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
 
       case 'new-deal': newDeal(); break;
 
-      case 'del-case':
-        confirmBox('Удалить дело со всеми сделками и заявлениями?', () => {
-          db.cases = db.cases.filter((x) => x.id !== c.id);
-          saveNow(); go('#/');
-        });
+      case 'del-case': {
+        const target = id ? db.cases.find(x => x.id === id) : c;
+        if (!target) break;
+        const name = [S.partyName(S.debtorOf(target)), target.number].filter(Boolean).join(' · ') || 'без названия';
+        confirmBox('Удалить дело «' + name + '» со всеми сделками и заявлениями? Отменить удаление будет нельзя.', () => {
+          db.cases = db.cases.filter(x => x.id !== target.id);
+          selectedCaseId = homeCase()?.id || '';
+          homeTab = 'documents';
+          if (!saveNow()) return;
+          if (route.name === 'cases') { render(); ($('.case-choice.selected') || $('#find'))?.focus(); }
+          else go('#/');
+        }, { label: 'Удалить дело', danger: true });
         break;
+      }
 
       case 'del-deal':
         confirmBox('Удалить сделку вместе с заявлением?', () => {

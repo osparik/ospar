@@ -184,6 +184,17 @@ await click('[data-act="builder-tab"][data-id="sections"]');await click('[data-a
 const beforeClaimsRoute=w.location.hash;w.location.hash='#/';await settle();w.location.hash=beforeClaimsRoute;await settle();assert.equal($('[data-claim-index="1"]').value,'Тестовое дополнительное требование.');
 await click('[data-act="toggle-free"]');$('#paper').dispatchEvent(new w.Event('input',{bubbles:true}));await settle();
 const freeSignature=data().cases.at(-1).deals[0].statements.find(st=>st.guide).free.items.find(p=>p.blockId==='sign'&&p.text.includes('\t'));assert.ok(freeSignature);assert.equal(freeSignature.text.split('\t').length,3);
+// Delete the selected case from the home screen, not an unrelated route's case.
+w.location.hash='#/';await settle();
+const beforeDelete=data().cases,deleteTarget=beforeDelete.at(-1);assert.ok(beforeDelete.length>1);
+await click('[data-act="select-case"][data-id="'+deleteTarget.id+'"]');
+await click('.case-detail-heading [data-act="del-case"]');
+assert.ok($('.modal').textContent.includes(w.ZStore.partyName(w.ZStore.debtorOf(deleteTarget))));assert.equal($('#confirm-yes').textContent,'Удалить дело');
+await click('[data-act="modal-close"]');assert.deepEqual(data().cases,beforeDelete);
+await click('.case-detail-heading [data-act="del-case"]');await click('#confirm-yes');
+assert.deepEqual(data().cases,beforeDelete.filter(x=>x.id!==deleteTarget.id));assert.equal($('[data-act="select-case"][data-id="'+deleteTarget.id+'"]'),null);assert.ok($('.case-choice.selected'));
+for(const remaining of data().cases){await click('[data-act="select-case"][data-id="'+remaining.id+'"]');await click('.case-detail-heading [data-act="del-case"]');await click('#confirm-yes');}
+assert.equal(data().cases.length,0);assert.ok($('.workspace-empty'));assert.equal($('[data-act="del-case"]'),null);
 assert.deepEqual(errors.map(e=>e.message),[]);
 console.log('DOM: графитовый кабинет, создание заявления, выбор дела, импорт, помощник и конструктор; успешно.');
 dom.window.close();
