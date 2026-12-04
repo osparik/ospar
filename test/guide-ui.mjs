@@ -40,6 +40,8 @@ await click('a[href="#/case/'+initialCase.id+'"]');assert.match(w.location.hash,
 w.location.hash='#/guide/'+initialCase.id+'/'+initialDeal.id;await settle();
 await click('[data-guide-ground="harm"]');assert.ok(data().cases[0].deals[0].grounds.includes('harm'));
 await click('[data-guide="step"][data-step="1"]');assert.ok($('[data-bind="deal.date"]'));fill('deal.date','2025-01-02');fill('case.caseStartDate','2026-01-02');
+for(const name of ['number','contractDate','subject'])assert.equal($('[data-bind="deal.'+name+'"]'),null);
+assert.ok(![...$('[data-bind="deal.guide.dateBasis"]').options].some(o=>o.value==='contract'));
 assert.equal($('[data-guide="step"][data-step="2"]'),null);
 await click('[data-guide="step"][data-step="3"]');
 assert.ok($('#harm-evidence'));assert.ok($('#harm-period'));assert.ok($('#harm-purpose'));assert.ok($('#harm-result'));

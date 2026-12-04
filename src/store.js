@@ -242,6 +242,7 @@
         const proto = newDeal();
         for (const k of Object.keys(proto)) if (d[k] === undefined) d[k] = proto[k];
         d.guide = Object.assign(newDeal().guide, d.guide || {});
+        if (d.guide.dateBasis === 'contract') d.guide.dateBasis = 'date';
         d.object = Object.assign(newObject(d.object && d.object.kind), d.object || {});
         // Раньше неравноценность описывалась парой «исполнение должника /
         // встречное исполнение». Переносим: то, что отдал должник, — это и есть
@@ -439,12 +440,9 @@
       DEAL_TYPE_GEN: dealTypeGen(deal),
       DEAL_DATE: D.dateLong(deal.date),
       DEAL_DATE_SHORT: D.dateShort(deal.date),
-      DEAL_NUMBER: deal.number,
-      CONTRACT_DATE: D.dateLong(deal.contractDate || deal.date),
       DEAL_AMOUNT: D.money(deal.amount),
       DEAL_AMOUNT_WORDS: D.moneyWords(deal.amount),
       DEAL_CURRENCY: D.nameOf(D.CURRENCIES, deal.currency),
-      DEAL_SUBJECT: deal.subject || objectDescription(deal),
       DEAL_PERIOD: periodBefore(deal.date, kase.caseStartDate),
 
       OBJECT_TYPE: D.nameOf(D.OBJECT_TYPES, o.kind).toLowerCase(),
@@ -732,13 +730,23 @@
   const MISS_A = '\u0001', MISS_B = '\u0002';
   const VAR_RE = /\{\{\s*([A-Z_][A-Z0-9_]*)\s*\}\}/g;
 
+  // Compatibility for saved blocks: retired fields never reappear as placeholders.
+  function cleanDealTemplate(tpl) {
+    return String(tpl || '')
+      .replace(/Предметом Сделки является\s*\{\{\s*DEAL_SUBJECT\s*\}\}\.\s*/gi, '')
+      .replace(/\s*№[ \t]*\{\{\s*DEAL_NUMBER\s*\}\}/g, '')
+      .replace(/\{\{\s*DEAL_NUMBER\s*\}\}/g, '')
+      .replace(/\{\{\s*CONTRACT_DATE\s*\}\}/g, '{{DEAL_DATE}}')
+      .replace(/\{\{\s*DEAL_SUBJECT\s*\}\}/g, '{{OBJECT_DESCRIPTION}}');
+  }
+
   /**
    * Подстановка переменных. mark=true оставляет метку вокруг незаполненного
    * значения — предпросмотр подсвечивает такие места; в DOCX и на печать
    * идёт прочерк, чтобы документ можно было дозаполнить от руки.
    */
   function render(tpl, vars, mark) {
-    return String(tpl || '').replace(VAR_RE, (all, name) => {
+    return cleanDealTemplate(tpl).replace(VAR_RE, (all, name) => {
       const val = vars[name];
       if (val != null && String(val).trim() !== '') return String(val);
       const label = D.VAR_INDEX.has(name) ? D.VAR_INDEX.get(name).label : name;
@@ -749,7 +757,7 @@
   /** Какие переменные блока остались незаполненными. */
   function missingVars(tpl, vars) {
     const out = [];
-    String(tpl || '').replace(VAR_RE, (all, name) => {
+    cleanDealTemplate(tpl).replace(VAR_RE, (all, name) => {
       const val = vars[name];
       if ((val == null || String(val).trim() === '') && !out.includes(name)) out.push(name);
       return all;
@@ -927,11 +935,11 @@
     const has = (id) => Object.prototype.hasOwnProperty.call(db.edits || {}, id);
     const std = D.BLOCKS.map((b) => Object.assign({}, b, {
       kinds: b.kinds || ['statement'],
-      template: has(b.id) ? db.edits[b.id] : b.template,
+      template: cleanDealTemplate(has(b.id) ? db.edits[b.id] : b.template),
       edited: has(b.id)
     }));
     const own = (db.customBlocks || []).map((b) =>
-      Object.assign({ custom: true, kinds: b.kinds || ['statement'] }, b));
+      Object.assign({ custom: true, kinds: b.kinds || ['statement'] }, b, { template: cleanDealTemplate(b.template) }));
     const all = std.concat(own);
     if (!kind) return all;
 
@@ -986,7 +994,7 @@
         id: b.id, name: b.name, description: b.description || '', group: b.group || 'Прочее',
         align: b.align || 'justify', bold: !!b.bold, required: !!b.required,
         condition: b.condition || '', auto: b.auto || '', custom: !!b.custom, edited: !!b.edited,
-        template: x.text != null ? x.text : b.template,
+        template: cleanDealTemplate(x.text != null ? x.text : b.template),
         overridden: x.text != null,
         enabled: !!x.enabled,
         available: b.condition ? evalCondition(b.condition, ctx) : true
@@ -1100,17 +1108,14 @@
 
     // Логические проверки (§14)
     const perfDate = deal.performance.date;
-    const base = deal.contractDate || deal.date;
+    const base = deal.date;
     if (perfDate && base && perfDate < base) {
       warnings.push('Дата исполнения сделки (' + D.dateShort(perfDate) +
-        ') раньше даты заключения договора (' + D.dateShort(base) + ').');
+        ') раньше даты сделки (' + D.dateShort(base) + ').');
     }
     if (deal.date && kase.caseStartDate && deal.date > kase.caseStartDate) {
       warnings.push('Сделка совершена после возбуждения дела о банкротстве — периоды подозрительности ' +
         'по статье 61.2 считаются от даты принятия заявления.');
-    }
-    if (deal.contractDate && deal.date && deal.contractDate > deal.date) {
-      warnings.push('Дата договора позже даты сделки.');
     }
     const o = deal.object || {};
     if (o.kind === 'money' && o.sum !== '' && deal.amount !== '' && Number(o.sum) !== Number(deal.amount)) {

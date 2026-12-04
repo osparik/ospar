@@ -88,4 +88,28 @@ test('manual wording alone does not falsely report changed questionnaire answers
 test('combined preference checks accept confirmed interested-party evidence without demanding a duplicate narrative',()=>{
  const {c,d}=sample();G.beginSpec(d);S.setGrounds(d,['harm','preference']);d.date='2026-01-01';Object.assign(d.guide.answers,{purposeBasis:'financial',preferenceKind:'early',awarenessRoute:'interested',relation:'spouse',relationFacts:'Брак ТЕСТ',interested:'yes'});d.guide.proofs.relationFacts='Свидетельство ТЕСТ';d.guide.confirmed.relationFacts=true;assert.ok(G.awarenessSupported(d));assert.ok(!G.issues(c,d).some(x=>x.text.startsWith('Для периода от одного до шести')));d.guide.answers.interested='unknown';assert.ok(G.issues(c,d).some(x=>x.text.startsWith('Для периода от одного до шести')));
 });
+test('retired transaction fields cannot leak through saved templates or DOCX',()=>{
+ const {db,c,d}=sample();Object.assign(d,{number:'RETIRED_NUMBER',contractDate:'1999-01-01',subject:'RETIRED_SUBJECT'});
+ d.object=S.newObject('other');d.object.description='Тестовый объект';
+ const st=S.mainStatement(d);S.statementBlocks(db,c,d,st);
+ st.blocks.find(b=>b.id==='deal_info').text='{{DEAL_DATE}} заключён {{DEAL_TYPE}} № {{DEAL_NUMBER}} (далее — Сделка).\nПредметом Сделки является {{DEAL_SUBJECT}}. Цена Сделки составила {{DEAL_AMOUNT}} руб. Ручное дополнение.';
+ db.edits.claims='Признать недействительным {{DEAL_TYPE}} № {{DEAL_NUMBER}} от {{CONTRACT_DATE}}.';
+ db.customBlocks.push({id:'legacy_custom',name:'Свой блок',template:'Объект: {{DEAL_SUBJECT}}. Дата: {{CONTRACT_DATE}}.'});
+ const vars=S.context(db,c,d);
+ for(const name of ['DEAL_NUMBER','CONTRACT_DATE','DEAL_SUBJECT']){assert.ok(!ZData.VAR_INDEX.has(name));assert.ok(!(name in vars));}
+ const blocks=S.statementBlocks(db,c,d,st);assert.ok(blocks.every(b=>!/{{(?:DEAL_NUMBER|CONTRACT_DATE|DEAL_SUBJECT)}}/.test(b.template)));
+ assert.ok(S.library(db).every(b=>!/{{(?:DEAL_NUMBER|CONTRACT_DATE|DEAL_SUBJECT)}}/.test(b.template)));
+ assert.deepEqual(S.missingVars(st.blocks.find(b=>b.id==='deal_info').text,vars),[]);
+ const output=S.buildDocument(db,c,d,{statement:st}),text=output.map(x=>x.text||'').join('\n');
+ assert.match(text,/Ручное дополнение/);assert.match(text,/Тестовый объект/);assert.match(text,/31 марта 2025 года/);
+ assert.ok(!/RETIRED_|1999|Предметом Сделки является|№\s*\(/.test(text));
+ const xml=ZDoc.documentXml(output);assert.ok(!/RETIRED_|1999|DEAL_NUMBER|DEAL_SUBJECT|CONTRACT_DATE/.test(xml));
+});
+test('legacy contract date no longer changes periods, insurance chronology or validation',()=>{
+ const {db,c,d}=sample();d.guide.dateBasis='contract';d.contractDate='2026-05-01';
+ assert.equal(G.period(c,d,'unequal').status,'within');
+ d.guide.evidence=[{type:'nsis',factKey:'relationFacts',confirmed:true,include:true,values:{start:'01.04.2025'}}];assert.equal(G.nsisAfterSale(d),true);
+ d.performance.date='2025-04-01';assert.ok(!S.validate(db,c,d).warnings.some(x=>/Дата исполнения|Дата договора/.test(x)));
+ S.migrate(db);assert.equal(d.guide.dateBasis,'date');assert.equal(d.contractDate,'2026-05-01');
+});
 console.log(`Проверок помощника: ${count}`);

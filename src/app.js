@@ -231,7 +231,7 @@
   const guideCtx = () => ({db,c:currentCase(),d:currentDeal(),S,D,G,field,esc,attr,go,saveNow,render,note,openModal,closeModal,confirmBox,pickFile,pdfPages,IMP,dealMainTab,dealPartiesTab,dealObjectTab,dealGroundTab,caseReqTab,partyModal,importOkb});
 
   const hasDocument = st => !!(st.blocks?.length || st.free || st.guide || st.lastOpenedAt);
-  const dealLabel = d => d.title || [S.dealTypeName(d), d.number && '№ ' + d.number, d.date && 'от ' + D.dateShort(d.date)].filter(Boolean).join(' ');
+  const dealLabel = d => d.title || [S.dealTypeName(d), d.date && 'от ' + D.dateShort(d.date)].filter(Boolean).join(' ');
   const builderLink = (c, d, st) => '#/builder/' + c.id + '/' + d.id + '/' + st.id;
   const guideLink = (c, d) => '#/guide/' + c.id + '/' + d.id;
 
@@ -645,7 +645,7 @@
       ? `<div class="scr"><div class="hero">
         <div class="scr-top">
           <div>
-            <h1>${esc(S.dealTypeName(d))}${d.number ? ' № ' + esc(d.number) : ''}</h1>
+            <h1>${esc(S.dealTypeName(d))}</h1>
             <p class="m">${esc(S.partyShort(debtor) || 'должник')} → ${esc(S.partyShort(cp) || 'контрагент не выбран')}${d.date ? ' · ' + esc(D.dateShort(d.date)) : ''}</p>
           </div>
           <div class="scr-act">
@@ -772,11 +772,8 @@
         ${field({ label: 'Тип сделки', bind: 'deal.type', type: 'select', options: D.DEAL_TYPES, required: true })}
         ${d.type === 'other' ? field({ label: 'Наименование сделки', bind: 'deal.typeOther', placeholder: 'соглашение о ...' }) : ''}
         ${field({ label: 'Дата сделки', bind: 'deal.date', type: 'date', required: true })}
-        ${field({ label: 'Номер договора', bind: 'deal.number' })}
-        ${field({ label: 'Дата договора', bind: 'deal.contractDate', type: 'date', hint: 'Если отличается от даты сделки' })}
         ${options.priceInValuation ? '' : field({ label: 'Сумма сделки', bind: 'deal.amount', money: true, required: true })}
         ${field({ label: 'Валюта', bind: 'deal.currency', type: 'select', options: D.CURRENCIES })}
-        ${field({ label: 'Предмет сделки', bind: 'deal.subject', type: 'textarea', wide: true, rows: 2, placeholder: 'Если не заполнено — соберётся из сведений об объекте' })}
       </div>
     </div>`;
   }
@@ -2224,7 +2221,7 @@
     else bits.push(link('#/case/' + c.id, num), esc(debtor));
 
     if (d) {
-      const name = S.dealTypeName(d) + (d.number ? ' № ' + d.number : '');
+      const name = S.dealTypeName(d) + (d.date ? ' от ' + D.dateShort(d.date) : '');
       if (route.name === 'deal') bits.push('<b>' + esc(name) + '</b>');
       else bits.push(link('#/deal/' + c.id + '/' + d.id, name));
     }

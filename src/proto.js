@@ -300,7 +300,7 @@
           ${field({ label: 'Вид сделки', bind: 'deal.type', type: 'select', options: D.DEAL_TYPES })}
         </div>
         ${field({ label: 'Стоимость сделки', bind: 'deal.amount', money: true, required: true, placeholder: '1 250 000' })}
-        ${field({ label: 'Что передано', bind: 'deal.subject', placeholder: 'квартира, г. Пятигорск, ул. Примерная, д. 1, кв. 1, кадастровый № …',
+        ${field({ label: 'Что передано', bind: 'deal.object.description', placeholder: 'квартира, г. Пятигорск, ул. Примерная, д. 1, кв. 1, кадастровый № …',
           help: 'Одной строкой — так предмет попадёт в заявление' })}
       </div>
 
@@ -593,7 +593,7 @@
       <p class="lead">Перед формированием документа проверьте информацию.</p>
       <div class="card">
         ${sec('Сделка', kv([['Дата', d.date ? D.dateShort(d.date) : '', true], ['Вид', S.dealTypeName(d)],
-          ['Стоимость', d.amount ? D.money(d.amount) + ' ₽' : '', true], ['Что передано', d.subject]]), 1)}
+          ['Стоимость', d.amount ? D.money(d.amount) + ' ₽' : '', true], ['Что передано', S.objectDescription(d)]]), 1)}
         ${sec('Должник', kv([['ФИО', S.partyName(debtor), true], ['ИНН', debtor.inn], ['Дело', c.number ? '№ ' + c.number : '', true],
           ['Суд', c.court, true]]), 1)}
         ${sec('Контрагент', kv([[cp && cp.kind === 'org' ? 'Наименование' : 'ФИО', S.partyName(cp), true], ['ИНН', cp && cp.inn],
@@ -817,9 +817,8 @@
     Object.assign(S.debtorOf(c), { kind: 'person', fio: 'Иванова Мария Петровна', birthDate: '1961-04-02',
       address: '357500, Ставропольский край, г. Пятигорск, ул. Примерная, д. 1, кв. 1' });
     Object.assign(S.counterpartyOf(c, d), { fio: 'Петрова Анна Сергеевна', address: '357500, Ставропольский край, г. Пятигорск, ул. Образцовая, д. 2, кв. 3' });
-    Object.assign(d, { date: '2022-06-15', number: '1', amount: '150000',
-      subject: 'квартира площадью 48,2 кв. м по адресу: Ставропольский край, г. Пятигорск, ул. Примерная, д. 1, кв. 1' });
-    d.object = Object.assign(S.newObject('other'), { description: d.subject });
+    Object.assign(d, { date: '2022-06-15', amount: '150000' });
+    d.object = Object.assign(S.newObject('other'), { description: 'квартира площадью 48,2 кв. м по адресу: Ставропольский край, г. Пятигорск, ул. Примерная, д. 1, кв. 1' });
     Object.assign(d.valuation, { contractPrice: '150000', marketValue: '1850000', decision: 'от 01.07.2025 № 1' });
     d.baseGrounds = ['unequal', 'harm'];
     d.qa = { h_insolvent: 'yes', h_use: 'yes', a_related: 'yes', a_type: 'family', w_knew: 'unknown' };
@@ -882,7 +881,7 @@
     setPath(el.dataset.bind, val);
     const c = kase(), d = deal();
     // «Что передано» — одна строка и для предмета, и для описания объекта.
-    if (el.dataset.bind === 'deal.subject' && d) d.object = Object.assign(S.newObject('other'), { description: val });
+    if (el.dataset.bind === 'deal.object.description' && d) d.object.kind = 'other';
     if ((el.dataset.bind === 'case.court' || el.dataset.bind === 'case.procedureDate') && c) autoAct(c);
     const f = el.closest('.f.miss');
     if (f && val) { f.classList.remove('miss'); const m = $('.help.m', f); if (m) m.remove(); }

@@ -404,12 +404,9 @@
         { name: 'DEAL_TYPE_GEN', label: 'Тип сделки (род. падеж)' },
         { name: 'DEAL_DATE', label: 'Дата сделки' },
         { name: 'DEAL_DATE_SHORT', label: 'Дата сделки (цифрами)' },
-        { name: 'DEAL_NUMBER', label: 'Номер договора' },
-        { name: 'CONTRACT_DATE', label: 'Дата договора' },
         { name: 'DEAL_AMOUNT', label: 'Сумма сделки' },
         { name: 'DEAL_AMOUNT_WORDS', label: 'Сумма прописью' },
         { name: 'DEAL_CURRENCY', label: 'Валюта' },
-        { name: 'DEAL_SUBJECT', label: 'Предмет сделки' },
         { name: 'DEAL_PERIOD', label: 'Срок до возбуждения дела' }
       ]
     },
@@ -672,12 +669,12 @@
     {
       id: 'deal_info',
       name: '3. Сведения о сделке',
-      description: 'Предмет, стороны, дата, номер и сумма оспариваемой сделки.',
+      description: 'Стороны, дата и сумма оспариваемой сделки.',
       group: 'Фактические обстоятельства',
       template:
         '{{DEAL_DATE}} между {{DEBTOR_SHORT}} и {{COUNTERPARTY_SHORT}} заключён {{DEAL_TYPE}} ' +
-        '№ {{DEAL_NUMBER}} (далее — Сделка).\n' +
-        'Предметом Сделки является {{DEAL_SUBJECT}}. Цена Сделки составила {{DEAL_AMOUNT}} руб. ' +
+        '(далее — Сделка).\n' +
+        'Цена Сделки составила {{DEAL_AMOUNT}} руб. ' +
         '({{DEAL_AMOUNT_WORDS}}).'
     },
     {
@@ -902,7 +899,7 @@
         '\n' +
         'ПРОШУ:\n' +
         '\n' +
-        '1. Признать недействительной сделку — {{DEAL_TYPE}} № {{DEAL_NUMBER}} от {{DEAL_DATE_SHORT}}, ' +
+        '1. Признать недействительной сделку — {{DEAL_TYPE}} от {{DEAL_DATE_SHORT}}, ' +
         'заключённый(ую) между {{DEBTOR_SHORT}} и {{COUNTERPARTY_SHORT}}.\n' +
         '2. Применить последствия недействительности сделки: обязать {{COUNTERPARTY_SHORT}} возвратить ' +
         'в конкурсную массу {{DEBTOR_SHORT}} {{OBJECT_DESCRIPTION}}, а при невозможности возврата ' +
@@ -1051,7 +1048,7 @@
         '\n' +
         'Отсрочить уплату государственной пошлины в размере {{FEE_AMOUNT}} руб. за подачу ' +
         'заявления о признании недействительной сделки должника — {{DEAL_TYPE}} ' +
-        '№ {{DEAL_NUMBER}} от {{DEAL_DATE_SHORT}} — до окончания рассмотрения обособленного спора.'
+        'от {{DEAL_DATE_SHORT}} — до окончания рассмотрения обособленного спора.'
     },
 
     /* ---------- предложение о возврате в конкурсную массу ---------- */
@@ -1095,8 +1092,8 @@
       template:
         '{{JUDICIAL_ACT}} {{DEBTOR_NAME}} признан(а) несостоятельным(ой) (банкротом), введена ' +
         'процедура — {{PROCEDURE}}. {{MANAGER_ROLE_INS}} утверждён(а) {{MANAGER_NAME}}.\n' +
-        '{{DEAL_DATE}} между {{DEBTOR_SHORT}} и {{COUNTERPARTY_SHORT}} заключён {{DEAL_TYPE}} ' +
-        '№ {{DEAL_NUMBER}}, по которому Вам передано следующее имущество: {{OBJECT_DESCRIPTION}}. ' +
+        '{{DEAL_DATE}} между {{DEBTOR_SHORT}} и {{COUNTERPARTY_SHORT}} заключён {{DEAL_TYPE}}' +
+        ', по которому Вам передано следующее имущество: {{OBJECT_DESCRIPTION}}. ' +
         'Цена сделки составила {{DEAL_AMOUNT}} руб.\n' +
         'По мнению {{MANAGER_ROLE_GEN}}, указанная сделка обладает признаками недействительности, ' +
         'предусмотренными статьёй 61.2 Закона о банкротстве, и подлежит оспариванию в деле ' +

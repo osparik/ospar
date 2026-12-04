@@ -548,7 +548,7 @@ label.lb{color:var(--ink-2)}
 <nav class="path" id="path" aria-label="Текущий раздел"></nav>
 <main class="page" id="app"></main>
 </div>
-<footer class="build-version"><span>osparik · версия 2.6.4</span>
+<footer class="build-version"><span>osparik · версия 2.6.5</span>
   <svg class="silver-ornaments holiday-decor" viewBox="0 0 80 90" aria-hidden="true" focusable="false">
     <path d="M20 0v22M47 4v25" stroke="#8c8a9d" stroke-width=".7"/>
     <rect x="16" y="22" width="8" height="5" rx="1.5" fill="#c0bdcf"/><circle cx="20" cy="39" r="15" fill="url(#lavender-ball)"/>
@@ -2017,12 +2017,9 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
         { name: 'DEAL_TYPE_GEN', label: 'Тип сделки (род. падеж)' },
         { name: 'DEAL_DATE', label: 'Дата сделки' },
         { name: 'DEAL_DATE_SHORT', label: 'Дата сделки (цифрами)' },
-        { name: 'DEAL_NUMBER', label: 'Номер договора' },
-        { name: 'CONTRACT_DATE', label: 'Дата договора' },
         { name: 'DEAL_AMOUNT', label: 'Сумма сделки' },
         { name: 'DEAL_AMOUNT_WORDS', label: 'Сумма прописью' },
         { name: 'DEAL_CURRENCY', label: 'Валюта' },
-        { name: 'DEAL_SUBJECT', label: 'Предмет сделки' },
         { name: 'DEAL_PERIOD', label: 'Срок до возбуждения дела' }
       ]
     },
@@ -2285,12 +2282,12 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     {
       id: 'deal_info',
       name: '3. Сведения о сделке',
-      description: 'Предмет, стороны, дата, номер и сумма оспариваемой сделки.',
+      description: 'Стороны, дата и сумма оспариваемой сделки.',
       group: 'Фактические обстоятельства',
       template:
         '{{DEAL_DATE}} между {{DEBTOR_SHORT}} и {{COUNTERPARTY_SHORT}} заключён {{DEAL_TYPE}} ' +
-        '№ {{DEAL_NUMBER}} (далее — Сделка).\n' +
-        'Предметом Сделки является {{DEAL_SUBJECT}}. Цена Сделки составила {{DEAL_AMOUNT}} руб. ' +
+        '(далее — Сделка).\n' +
+        'Цена Сделки составила {{DEAL_AMOUNT}} руб. ' +
         '({{DEAL_AMOUNT_WORDS}}).'
     },
     {
@@ -2515,7 +2512,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
         '\n' +
         'ПРОШУ:\n' +
         '\n' +
-        '1. Признать недействительной сделку — {{DEAL_TYPE}} № {{DEAL_NUMBER}} от {{DEAL_DATE_SHORT}}, ' +
+        '1. Признать недействительной сделку — {{DEAL_TYPE}} от {{DEAL_DATE_SHORT}}, ' +
         'заключённый(ую) между {{DEBTOR_SHORT}} и {{COUNTERPARTY_SHORT}}.\n' +
         '2. Применить последствия недействительности сделки: обязать {{COUNTERPARTY_SHORT}} возвратить ' +
         'в конкурсную массу {{DEBTOR_SHORT}} {{OBJECT_DESCRIPTION}}, а при невозможности возврата ' +
@@ -2664,7 +2661,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
         '\n' +
         'Отсрочить уплату государственной пошлины в размере {{FEE_AMOUNT}} руб. за подачу ' +
         'заявления о признании недействительной сделки должника — {{DEAL_TYPE}} ' +
-        '№ {{DEAL_NUMBER}} от {{DEAL_DATE_SHORT}} — до окончания рассмотрения обособленного спора.'
+        'от {{DEAL_DATE_SHORT}} — до окончания рассмотрения обособленного спора.'
     },
 
     /* ---------- предложение о возврате в конкурсную массу ---------- */
@@ -2708,8 +2705,8 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
       template:
         '{{JUDICIAL_ACT}} {{DEBTOR_NAME}} признан(а) несостоятельным(ой) (банкротом), введена ' +
         'процедура — {{PROCEDURE}}. {{MANAGER_ROLE_INS}} утверждён(а) {{MANAGER_NAME}}.\n' +
-        '{{DEAL_DATE}} между {{DEBTOR_SHORT}} и {{COUNTERPARTY_SHORT}} заключён {{DEAL_TYPE}} ' +
-        '№ {{DEAL_NUMBER}}, по которому Вам передано следующее имущество: {{OBJECT_DESCRIPTION}}. ' +
+        '{{DEAL_DATE}} между {{DEBTOR_SHORT}} и {{COUNTERPARTY_SHORT}} заключён {{DEAL_TYPE}}' +
+        ', по которому Вам передано следующее имущество: {{OBJECT_DESCRIPTION}}. ' +
         'Цена сделки составила {{DEAL_AMOUNT}} руб.\n' +
         'По мнению {{MANAGER_ROLE_GEN}}, указанная сделка обладает признаками недействительности, ' +
         'предусмотренными статьёй 61.2 Закона о банкротстве, и подлежит оспариванию в деле ' +
@@ -4206,6 +4203,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
         const proto = newDeal();
         for (const k of Object.keys(proto)) if (d[k] === undefined) d[k] = proto[k];
         d.guide = Object.assign(newDeal().guide, d.guide || {});
+        if (d.guide.dateBasis === 'contract') d.guide.dateBasis = 'date';
         d.object = Object.assign(newObject(d.object && d.object.kind), d.object || {});
         // Раньше неравноценность описывалась парой «исполнение должника /
         // встречное исполнение». Переносим: то, что отдал должник, — это и есть
@@ -4403,12 +4401,9 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
       DEAL_TYPE_GEN: dealTypeGen(deal),
       DEAL_DATE: D.dateLong(deal.date),
       DEAL_DATE_SHORT: D.dateShort(deal.date),
-      DEAL_NUMBER: deal.number,
-      CONTRACT_DATE: D.dateLong(deal.contractDate || deal.date),
       DEAL_AMOUNT: D.money(deal.amount),
       DEAL_AMOUNT_WORDS: D.moneyWords(deal.amount),
       DEAL_CURRENCY: D.nameOf(D.CURRENCIES, deal.currency),
-      DEAL_SUBJECT: deal.subject || objectDescription(deal),
       DEAL_PERIOD: periodBefore(deal.date, kase.caseStartDate),
 
       OBJECT_TYPE: D.nameOf(D.OBJECT_TYPES, o.kind).toLowerCase(),
@@ -4696,13 +4691,23 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
   const MISS_A = '\u0001', MISS_B = '\u0002';
   const VAR_RE = /\{\{\s*([A-Z_][A-Z0-9_]*)\s*\}\}/g;
 
+  // Compatibility for saved blocks: retired fields never reappear as placeholders.
+  function cleanDealTemplate(tpl) {
+    return String(tpl || '')
+      .replace(/Предметом Сделки является\s*\{\{\s*DEAL_SUBJECT\s*\}\}\.\s*/gi, '')
+      .replace(/\s*№[ \t]*\{\{\s*DEAL_NUMBER\s*\}\}/g, '')
+      .replace(/\{\{\s*DEAL_NUMBER\s*\}\}/g, '')
+      .replace(/\{\{\s*CONTRACT_DATE\s*\}\}/g, '{{DEAL_DATE}}')
+      .replace(/\{\{\s*DEAL_SUBJECT\s*\}\}/g, '{{OBJECT_DESCRIPTION}}');
+  }
+
   /**
    * Подстановка переменных. mark=true оставляет метку вокруг незаполненного
    * значения — предпросмотр подсвечивает такие места; в DOCX и на печать
    * идёт прочерк, чтобы документ можно было дозаполнить от руки.
    */
   function render(tpl, vars, mark) {
-    return String(tpl || '').replace(VAR_RE, (all, name) => {
+    return cleanDealTemplate(tpl).replace(VAR_RE, (all, name) => {
       const val = vars[name];
       if (val != null && String(val).trim() !== '') return String(val);
       const label = D.VAR_INDEX.has(name) ? D.VAR_INDEX.get(name).label : name;
@@ -4713,7 +4718,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
   /** Какие переменные блока остались незаполненными. */
   function missingVars(tpl, vars) {
     const out = [];
-    String(tpl || '').replace(VAR_RE, (all, name) => {
+    cleanDealTemplate(tpl).replace(VAR_RE, (all, name) => {
       const val = vars[name];
       if ((val == null || String(val).trim() === '') && !out.includes(name)) out.push(name);
       return all;
@@ -4891,11 +4896,11 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     const has = (id) => Object.prototype.hasOwnProperty.call(db.edits || {}, id);
     const std = D.BLOCKS.map((b) => Object.assign({}, b, {
       kinds: b.kinds || ['statement'],
-      template: has(b.id) ? db.edits[b.id] : b.template,
+      template: cleanDealTemplate(has(b.id) ? db.edits[b.id] : b.template),
       edited: has(b.id)
     }));
     const own = (db.customBlocks || []).map((b) =>
-      Object.assign({ custom: true, kinds: b.kinds || ['statement'] }, b));
+      Object.assign({ custom: true, kinds: b.kinds || ['statement'] }, b, { template: cleanDealTemplate(b.template) }));
     const all = std.concat(own);
     if (!kind) return all;
 
@@ -4950,7 +4955,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
         id: b.id, name: b.name, description: b.description || '', group: b.group || 'Прочее',
         align: b.align || 'justify', bold: !!b.bold, required: !!b.required,
         condition: b.condition || '', auto: b.auto || '', custom: !!b.custom, edited: !!b.edited,
-        template: x.text != null ? x.text : b.template,
+        template: cleanDealTemplate(x.text != null ? x.text : b.template),
         overridden: x.text != null,
         enabled: !!x.enabled,
         available: b.condition ? evalCondition(b.condition, ctx) : true
@@ -5064,17 +5069,14 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
 
     // Логические проверки (§14)
     const perfDate = deal.performance.date;
-    const base = deal.contractDate || deal.date;
+    const base = deal.date;
     if (perfDate && base && perfDate < base) {
       warnings.push('Дата исполнения сделки (' + D.dateShort(perfDate) +
-        ') раньше даты заключения договора (' + D.dateShort(base) + ').');
+        ') раньше даты сделки (' + D.dateShort(base) + ').');
     }
     if (deal.date && kase.caseStartDate && deal.date > kase.caseStartDate) {
       warnings.push('Сделка совершена после возбуждения дела о банкротстве — периоды подозрительности ' +
         'по статье 61.2 считаются от даты принятия заявления.');
-    }
-    if (deal.contractDate && deal.date && deal.contractDate > deal.date) {
-      warnings.push('Дата договора позже даты сделки.');
     }
     const o = deal.object || {};
     if (o.kind === 'money' && o.sum !== '' && deal.amount !== '' && Number(o.sum) !== Number(deal.amount)) {
@@ -5295,7 +5297,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
   const financialIds=['financial','financialDate','financialTiming','assets','liabilities','assetList'];
   const purposeUsesPresumption=d=>['presumption','both'].includes(ensure(d).answers.purposeRoute);
   const financialNeeded=d=>(d.grounds||[]).includes('preference') || (d.grounds||[]).includes('harm')&&(specFlow(d)||purposeUsesPresumption(d));
-  function actionDate(d){const w=ensure(d);return w.dateBasis==='performance'?d.performance.date:w.dateBasis==='contract'?d.contractDate:d.date;}
+  function actionDate(d){const w=ensure(d);return w.dateBasis==='performance'?d.performance.date:d.date;}
   function answers(d){const a={...ensure(d).answers};if(financialNeeded(d)&&['insolvent','insufficient','both'].includes(a.financial)&&!a.financialDate)a.financialDate=actionDate(d);return a;}
   function visible(d) {
     const w=ensure(d),a=answers(d),gs=d.grounds||[],spec=w.specFlow&&gs.includes('harm');
@@ -5318,11 +5320,11 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
   }
   const nsisTarget=d=>extraEnabled(d,'relation')&&ensure(d).answers.relation==='insurance'?'relationFacts':'useFacts';
   const canNsis=d=>d.object.kind==='vehicle'&&(nsisTarget(d)==='relationFacts'||extraEnabled(d,'use')&&ensure(d).answers.continuedUse==='yes');
-  function nsisAfterSale(d){const date=d.contractDate||d.date;if(!validDate(date))return false;return ensure(d).evidence.some(e=>{const start=e.values?.start||'',parts=start.split('.'),iso=parts.length===3?parts.reverse().join('-'):start;return e.type==='nsis'&&e.factKey==='relationFacts'&&e.confirmed&&e.include&&validDate(iso)&&iso>date;});}
+  function nsisAfterSale(d){const date=d.date;if(!validDate(date))return false;return ensure(d).evidence.some(e=>{const start=e.values?.start||'',parts=start.split('.'),iso=parts.length===3?parts.reverse().join('-'):start;return e.type==='nsis'&&e.factKey==='relationFacts'&&e.confirmed&&e.include&&validDate(iso)&&iso>date;});}
   const num=v=>v===''||v==null||!Number.isFinite(Number(v))?null:Number(v);
   function validDate(s){if(!/^\d{4}-\d{2}-\d{2}$/.test(s||''))return false;const d=new Date(s+'T00:00:00Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===s;}
   function minusMonths(s,n){const [y,m,d]=s.split('-').map(Number);const v=new Date(Date.UTC(y,m-1-n,1));const end=new Date(Date.UTC(v.getUTCFullYear(),v.getUTCMonth()+1,0)).getUTCDate();v.setUTCDate(Math.min(d,end));return v.toISOString().slice(0,10);}
-  function period(c,d,g){const w=ensure(d);const date=w.dateBasis==='performance'?d.performance.date:w.dateBasis==='contract'?d.contractDate:d.date; const base=c.caseStartDate;
+  function period(c,d,g){const w=ensure(d);const date=w.dateBasis==='performance'?d.performance.date:d.date; const base=c.caseStartDate;
     if(g==='sham')return {status:'separate',text:'Ст. 170 ГК РФ: период по ст. 61.2 не применяется; исковая давность проверяется отдельно.'};
     if(!validDate(date)||!validDate(base))return {status:'unknown',text:'Для проверки периода укажите корректные дату оспариваемого действия и дату принятия заявления.'};
     const months=g==='unequal'?12:g==='harm'?36:6;
@@ -5641,7 +5643,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
   }
   function screen(h){const {c,d,S,D,G,esc,field}=h,w=G.ensure(d);if((d.grounds||[]).includes('harm'))G.beginSpec(d);const activeSteps=G.routeSteps(d);const step=activeSteps.includes(Number(w.step))?Number(w.step):0;const position=activeSteps.indexOf(step);let body='';
     if(step===0)body=`<div class="card"><h2>По каким основаниям оспариваем?</h2><p class="lead">Можно выбрать несколько. Для каждого появятся нужные вопросы.</p><div class="ground-grid">${D.GROUNDS.filter(g=>G.grounds.includes(g.id)).map(g=>`<label class="ground-option"><input type="checkbox" data-guide-ground="${g.id}" ${(d.grounds||[]).includes(g.id)?'checked':''}><span><strong>${esc(g.law)}</strong><br>${esc(g.name)}</span></label>`).join('')}</div><p class="hint">Заинтересованность и осведомлённость уточняются в обстоятельствах. Ранее выбранные сведения сохранены.</p></div>`;
-    if(step===1)body=h.dealMainTab(d,{priceInValuation:(d.grounds||[]).includes('unequal')})+h.dealPartiesTab(c,d)+h.dealObjectTab(d)+`<div class="card"><h3>Период оспаривания</h3><details><summary>Изменить дату для расчёта</summary>${field({label:'Дата для проверки периода',bind:'deal.guide.dateBasis',type:'select',options:[{id:'date',name:'Дата сделки'},{id:'contract',name:'Дата договора'},{id:'performance',name:'Дата исполнения'}]})}${field({label:'Дата исполнения',bind:'deal.performance.date',type:'date'})}</details>${c.caseStartDate?'':field({label:'Дата принятия заявления о банкротстве',bind:'case.caseStartDate',type:'date'})}<p class="hint">Дата принятия заявления отличается от даты признания банкротом.</p>${(d.grounds||[]).filter(g=>G.grounds.includes(g)).map(g=>`<p>${esc(D.GROUNDS.find(x=>x.id===g).law)}: ${esc(G.period(c,d,g).text)}</p>`).join('')}</div>`;
+    if(step===1)body=h.dealMainTab(d,{priceInValuation:(d.grounds||[]).includes('unequal')})+h.dealPartiesTab(c,d)+h.dealObjectTab(d)+`<div class="card"><h3>Период оспаривания</h3><details><summary>Изменить дату для расчёта</summary>${field({label:'Дата для проверки периода',bind:'deal.guide.dateBasis',type:'select',options:[{id:'date',name:'Дата сделки'},{id:'performance',name:'Дата исполнения'}]})}${field({label:'Дата исполнения',bind:'deal.performance.date',type:'date'})}</details>${c.caseStartDate?'':field({label:'Дата принятия заявления о банкротстве',bind:'case.caseStartDate',type:'date'})}<p class="hint">Дата принятия заявления отличается от даты признания банкротом.</p>${(d.grounds||[]).filter(g=>G.grounds.includes(g)).map(g=>`<p>${esc(D.GROUNDS.find(x=>x.id===g).law)}: ${esc(G.period(c,d,g).text)}</p>`).join('')}</div>`;
     if(step===2)body=unequalScreen(h);
     if(step===3){body=(d.grounds||[]).includes('harm')?harmScreen(h):`<div class="card"><h2>Обстоятельства вашей сделки</h2>${G.visible(d).filter(q=>!G.optionalGroup(q.id)).map(q=>question(h,q)).join('')}${extras(h)}</div>`;}
     if(step===4)body=creditorsScreen(h);
@@ -6426,7 +6428,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
   const guideCtx = () => ({db,c:currentCase(),d:currentDeal(),S,D,G,field,esc,attr,go,saveNow,render,note,openModal,closeModal,confirmBox,pickFile,pdfPages,IMP,dealMainTab,dealPartiesTab,dealObjectTab,dealGroundTab,caseReqTab,partyModal,importOkb});
 
   const hasDocument = st => !!(st.blocks?.length || st.free || st.guide || st.lastOpenedAt);
-  const dealLabel = d => d.title || [S.dealTypeName(d), d.number && '№ ' + d.number, d.date && 'от ' + D.dateShort(d.date)].filter(Boolean).join(' ');
+  const dealLabel = d => d.title || [S.dealTypeName(d), d.date && 'от ' + D.dateShort(d.date)].filter(Boolean).join(' ');
   const builderLink = (c, d, st) => '#/builder/' + c.id + '/' + d.id + '/' + st.id;
   const guideLink = (c, d) => '#/guide/' + c.id + '/' + d.id;
 
@@ -6840,7 +6842,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
       ? `<div class="scr"><div class="hero">
         <div class="scr-top">
           <div>
-            <h1>${esc(S.dealTypeName(d))}${d.number ? ' № ' + esc(d.number) : ''}</h1>
+            <h1>${esc(S.dealTypeName(d))}</h1>
             <p class="m">${esc(S.partyShort(debtor) || 'должник')} → ${esc(S.partyShort(cp) || 'контрагент не выбран')}${d.date ? ' · ' + esc(D.dateShort(d.date)) : ''}</p>
           </div>
           <div class="scr-act">
@@ -6967,11 +6969,8 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
         ${field({ label: 'Тип сделки', bind: 'deal.type', type: 'select', options: D.DEAL_TYPES, required: true })}
         ${d.type === 'other' ? field({ label: 'Наименование сделки', bind: 'deal.typeOther', placeholder: 'соглашение о ...' }) : ''}
         ${field({ label: 'Дата сделки', bind: 'deal.date', type: 'date', required: true })}
-        ${field({ label: 'Номер договора', bind: 'deal.number' })}
-        ${field({ label: 'Дата договора', bind: 'deal.contractDate', type: 'date', hint: 'Если отличается от даты сделки' })}
         ${options.priceInValuation ? '' : field({ label: 'Сумма сделки', bind: 'deal.amount', money: true, required: true })}
         ${field({ label: 'Валюта', bind: 'deal.currency', type: 'select', options: D.CURRENCIES })}
-        ${field({ label: 'Предмет сделки', bind: 'deal.subject', type: 'textarea', wide: true, rows: 2, placeholder: 'Если не заполнено — соберётся из сведений об объекте' })}
       </div>
     </div>`;
   }
@@ -8419,7 +8418,7 @@ globalThis["pdfjsLib"]={"getDocument":xe,"GlobalWorkerOptions":te,"version":Ie,"
     else bits.push(link('#/case/' + c.id, num), esc(debtor));
 
     if (d) {
-      const name = S.dealTypeName(d) + (d.number ? ' № ' + d.number : '');
+      const name = S.dealTypeName(d) + (d.date ? ' от ' + D.dateShort(d.date) : '');
       if (route.name === 'deal') bits.push('<b>' + esc(name) + '</b>');
       else bits.push(link('#/deal/' + c.id + '/' + d.id, name));
     }

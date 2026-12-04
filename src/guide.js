@@ -66,7 +66,7 @@
   const financialIds=['financial','financialDate','financialTiming','assets','liabilities','assetList'];
   const purposeUsesPresumption=d=>['presumption','both'].includes(ensure(d).answers.purposeRoute);
   const financialNeeded=d=>(d.grounds||[]).includes('preference') || (d.grounds||[]).includes('harm')&&(specFlow(d)||purposeUsesPresumption(d));
-  function actionDate(d){const w=ensure(d);return w.dateBasis==='performance'?d.performance.date:w.dateBasis==='contract'?d.contractDate:d.date;}
+  function actionDate(d){const w=ensure(d);return w.dateBasis==='performance'?d.performance.date:d.date;}
   function answers(d){const a={...ensure(d).answers};if(financialNeeded(d)&&['insolvent','insufficient','both'].includes(a.financial)&&!a.financialDate)a.financialDate=actionDate(d);return a;}
   function visible(d) {
     const w=ensure(d),a=answers(d),gs=d.grounds||[],spec=w.specFlow&&gs.includes('harm');
@@ -89,11 +89,11 @@
   }
   const nsisTarget=d=>extraEnabled(d,'relation')&&ensure(d).answers.relation==='insurance'?'relationFacts':'useFacts';
   const canNsis=d=>d.object.kind==='vehicle'&&(nsisTarget(d)==='relationFacts'||extraEnabled(d,'use')&&ensure(d).answers.continuedUse==='yes');
-  function nsisAfterSale(d){const date=d.contractDate||d.date;if(!validDate(date))return false;return ensure(d).evidence.some(e=>{const start=e.values?.start||'',parts=start.split('.'),iso=parts.length===3?parts.reverse().join('-'):start;return e.type==='nsis'&&e.factKey==='relationFacts'&&e.confirmed&&e.include&&validDate(iso)&&iso>date;});}
+  function nsisAfterSale(d){const date=d.date;if(!validDate(date))return false;return ensure(d).evidence.some(e=>{const start=e.values?.start||'',parts=start.split('.'),iso=parts.length===3?parts.reverse().join('-'):start;return e.type==='nsis'&&e.factKey==='relationFacts'&&e.confirmed&&e.include&&validDate(iso)&&iso>date;});}
   const num=v=>v===''||v==null||!Number.isFinite(Number(v))?null:Number(v);
   function validDate(s){if(!/^\d{4}-\d{2}-\d{2}$/.test(s||''))return false;const d=new Date(s+'T00:00:00Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===s;}
   function minusMonths(s,n){const [y,m,d]=s.split('-').map(Number);const v=new Date(Date.UTC(y,m-1-n,1));const end=new Date(Date.UTC(v.getUTCFullYear(),v.getUTCMonth()+1,0)).getUTCDate();v.setUTCDate(Math.min(d,end));return v.toISOString().slice(0,10);}
-  function period(c,d,g){const w=ensure(d);const date=w.dateBasis==='performance'?d.performance.date:w.dateBasis==='contract'?d.contractDate:d.date; const base=c.caseStartDate;
+  function period(c,d,g){const w=ensure(d);const date=w.dateBasis==='performance'?d.performance.date:d.date; const base=c.caseStartDate;
     if(g==='sham')return {status:'separate',text:'Ст. 170 ГК РФ: период по ст. 61.2 не применяется; исковая давность проверяется отдельно.'};
     if(!validDate(date)||!validDate(base))return {status:'unknown',text:'Для проверки периода укажите корректные дату оспариваемого действия и дату принятия заявления.'};
     const months=g==='unequal'?12:g==='harm'?36:6;
