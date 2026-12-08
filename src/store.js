@@ -69,6 +69,7 @@
       okb: null,            // урезанный кредитный отчёт ОКБ, если он загружен
       debtorId: debtor.id,
       parties: [debtor],
+      documents: [],        // документы дела без привязки к сделке
       deals: []
     };
   }
@@ -114,6 +115,8 @@
       date: '', number: '', contractDate: '',
       amount: '', currency: 'RUB', subject: '',
       counterpartyId: '', otherPartyIds: [],
+      actor: 'debtor', spouseId: '',
+      additionalObjects: '',
       object: newObject('realty'),
       performance: { state: 'full', date: '', method: '' },
       // Неравноценность доказывается двумя цифрами: цена по договору и
@@ -167,6 +170,33 @@
   }
 
   const isFree = (st) => !!(st && st.free && Array.isArray(st.free.items));
+
+  // Reuse the constructor's data interface without storing a fictitious deal.
+  function caseDocumentContext(kase) {
+    return Object.assign(newDeal(), {
+      id: 'case-documents', caseDocument: true, statements: kase.documents || [],
+      type: '', actor: '', object: Object.assign(newObject('other'), {kind:''}),
+      performance: {state:'',date:'',method:''}
+    });
+  }
+
+  function createCaseDocument(db, kase, kind, deal, options = {}) {
+    if (!D.byId(D.DOC_KINDS, kind)) throw Error('Неизвестный вид документа');
+    const st = newStatement(kind);
+    st.filingDate = options.filingDate || '';
+    st.createdAt = now();
+    if (deal) deal.statements.push(st);
+    else { kase.documents = kase.documents || []; kase.documents.push(st); }
+    const ctx = deal || caseDocumentContext(kase);
+    statementBlocks(db, kase, ctx, st);
+    if (kind === 'amendment' && options.source && (deal ? deal.statements : kase.documents).includes(options.source) && options.source.kind === 'statement') {
+      st.sourceStatementId = options.source.id;
+      st.free = { at: now(), validation: validate(db, kase, ctx, options.source), items: JSON.parse(JSON.stringify(buildDocument(db, kase, ctx, { statement: options.source }))) };
+      const title = st.free.items.find(p => p.blockId === 'title');
+      if (title) title.text = 'УТОЧНЁННОЕ ЗАЯВЛЕНИЕ\nо признании сделки недействительной';
+    } else if (D.byId(D.DOC_KINDS, kind).freeByDefault || !deal) enterFree(db, kase, ctx, st);
+    return st;
+  }
 
   /** Заморозить собранный текст и перейти к свободной правке. */
   function enterFree(db, kase, deal, st) {
@@ -227,6 +257,7 @@
       for (const k of Object.keys(cb)) if (c[k] === undefined && k !== 'parties' && k !== 'deals') c[k] = cb[k];
       c.parties = c.parties || [];
       c.deals = c.deals || [];
+      c.documents = (c.documents || []).map(st => Object.assign(newStatement(st.kind), st));
       c.accounts = (c.accounts || []).map((b) => Object.assign(newBank(), b));
       // Приложение сузилось до банкротства граждан. Процедуры организаций
       // сводим к реализации имущества: у гражданина она и подразумевалась,
@@ -298,6 +329,12 @@
   const findParty = (kase, id) => (kase.parties || []).find((p) => p.id === id) || null;
   const debtorOf = (kase) => findParty(kase, kase.debtorId);
   const counterpartyOf = (kase, deal) => findParty(kase, deal.counterpartyId);
+  const transactionPartyOf = (kase, deal) => deal.caseDocument ? null : deal.actor === 'spouse' ? findParty(kase, deal.spouseId) : debtorOf(kase);
+  function ensureSpouse(kase, deal) {
+    let p = findParty(kase, deal.spouseId);
+    if (!p) { p = newParty('person'); p.role = 'spouse'; kase.parties.push(p); deal.spouseId = p.id; }
+    return p;
+  }
 
   /* ================= описание объекта ================= */
 
@@ -327,7 +364,7 @@
     } else {
       if (o.description) bits.push(o.description);
     }
-    return bits.join(', ');
+    return [bits.join(', '), deal.additionalObjects].filter(Boolean).join('; ');
   }
 
   /** Стоимость объекта: явно указанная, а если её нет — сумма сделки. */
@@ -382,9 +419,10 @@
    * DOCX и печати: расхождений между тем, что видно, и тем, что выгружено,
    * быть не должно.
    */
-  function context(db, kase, deal, kind) {
+  function context(db, kase, deal, kind, statement) {
     const debtor = debtorOf(kase);
     const cp = counterpartyOf(kase, deal);
+    const actor = transactionPartyOf(kase, deal);
     const proc = D.byId(D.PROCEDURES, kase.procedure);
     const o = deal.object || {};
     const perf = D.byId(D.PERFORMANCE, deal.performance.state);
@@ -437,6 +475,12 @@
       COUNTERPARTY_REQUISITES: partyRequisites(cp),
 
       DEAL_TYPE: dealTypeName(deal),
+      TRANSACTION_PARTY_NAME: partyName(actor),
+      TRANSACTION_PARTY_SHORT: partyShort(actor),
+      TRANSACTION_PARTY_ROLE: deal.caseDocument ? '' : deal.actor === 'spouse' ? 'супруг(а) должника' : 'должник',
+      TRANSACTION_PARTIES: [actor, cp, ...(deal.otherPartyIds || []).map(id => findParty(kase, id))].filter((p, i, all) => p && all.findIndex(x => x?.id === p.id) === i).map(p => [partyName(p), partyRequisites(p), p.snils ? 'СНИЛС ' + p.snils : ''].filter(Boolean).join(', ')).join('; '),
+      CHALLENGE_GROUNDS: groundNames(deal).map(g => g.law + ' — ' + g.name).join('; '),
+      FILING_DATE: D.dateShort(statement?.filingDate || ''),
       DEAL_TYPE_GEN: dealTypeGen(deal),
       DEAL_DATE: D.dateLong(deal.date),
       DEAL_DATE_SHORT: D.dateShort(deal.date),
@@ -733,6 +777,7 @@
   // Compatibility for saved blocks: retired fields never reappear as placeholders.
   function cleanDealTemplate(tpl) {
     return String(tpl || '')
+      .replace(/между \{\{DEBTOR_SHORT\}\} и \{\{COUNTERPARTY_SHORT\}\}/g, 'между {{TRANSACTION_PARTY_SHORT}} и {{COUNTERPARTY_SHORT}}')
       .replace(/Предметом Сделки является\s*\{\{\s*DEAL_SUBJECT\s*\}\}\.\s*/gi, '')
       .replace(/\s*№[ \t]*\{\{\s*DEAL_NUMBER\s*\}\}/g, '')
       .replace(/\{\{\s*DEAL_NUMBER\s*\}\}/g, '')
@@ -1043,7 +1088,7 @@
     // о режиме не знает и знать не должен.
     if (isFree(st)) return st.free.items.map((it) => Object.assign({}, it));
 
-    const vars = context(db, kase, deal, st.kind);
+    const vars = context(db, kase, deal, st.kind, st);
     const out = [];
 
     for (const b of statementBlocks(db, kase, deal, st)) {
@@ -1127,9 +1172,14 @@
     req(kase.court, 'Наименование суда', 'case');
     req(partyName(debtor), 'Наименование должника', 'case');
     req(kase.managerName || db.profile.name, 'ФИО финансового управляющего', 'case');
-    req(deal.date, 'Дата сделки', 'deal');
-    req(deal.amount !== '' && deal.amount != null, 'Сумма сделки', 'deal');
-    req(cp && partyName(cp), 'Контрагент по сделке', 'deal');
+    if (!deal.caseDocument && ['statement', 'offer', 'efrsb_filing'].includes(st.kind)) {
+      req(deal.date, 'Дата сделки', 'deal');
+      req(deal.amount !== '' && deal.amount != null, 'Сумма сделки', 'deal');
+      req(cp && partyName(cp), 'Контрагент по сделке', 'deal');
+      req(!cp || cp.id !== transactionPartyOf(kase,deal)?.id, 'Контрагент должен отличаться от стороны, совершившей сделку', 'deal');
+      if (deal.actor === 'spouse') req(partyName(transactionPartyOf(kase, deal)), 'ФИО супруга — стороны сделки', 'deal');
+    }
+    if (st.kind === 'efrsb_filing') req(st.filingDate, 'Дата подачи заявления', 'builder');
 
     const blocks = statementBlocks(db, kase, deal, st);
     if (!blocks.some((b) => b.enabled)) errors.push({ field: 'Не выбран ни один блок документа', where: 'builder' });
@@ -1152,7 +1202,7 @@
     }
 
     const on = (id) => blocks.some((b) => b.id === id && b.enabled);
-    if ((deal.grounds || []).includes('unequal') && marketValue(deal) == null) {
+    if (st.kind === 'statement' && (deal.grounds || []).includes('unequal') && marketValue(deal) == null) {
       warnings.push('Оспаривание по пункту 1 статьи 61.2 держится на рыночной стоимости, ' +
         'но она не заполнена: внесите её из решения об оценке.');
     }
@@ -1196,7 +1246,7 @@
     if (claims?.enabled && Array.isArray(claims.ref.claimItems) && (!claims.ref.claimItems.length || claims.ref.claimItems.some(text => !text.trim()))) {
       errors.push({ field: 'Текст каждого пункта во вкладке «Требования»', where: 'builder' });
     }
-    const vars = context(db, kase, deal, st.kind);
+    const vars = context(db, kase, deal, st.kind, st);
     const missing = new Set();
     for (const b of blocks) if (b.enabled) for (const n of missingVars(b.template, vars)) missing.add(n);
 
@@ -1281,11 +1331,11 @@
 
   globalThis.ZStore = {
     KEY, SCHEMA, uid, now,
-    newDb, newCase, newParty, newDeal, newObject, newDocument, newStatement,
+    newDb, newCase, newParty, newDeal, newObject, newDocument, newStatement, caseDocumentContext, createCaseDocument,
     kindOf, findStatement, mainStatement, setGrounds, groundNames,
     load, save, migrate, changed, isCurrent, saveError,
     partyName, partyShort, partyInn, partyOgrn, partyAddress, partyRequisites,
-    findParty, debtorOf, counterpartyOf,
+    findParty, debtorOf, counterpartyOf, transactionPartyOf, ensureSpouse,
     objectDescription, objectValue, dealTypeName, dealTypeGen, periodBefore,
     contractPrice, marketValue, valueGap, ratioText,
     claimPrice, feeCalc, feeText, debtorGen, managerTitle, debtorBlock,

@@ -126,7 +126,7 @@ const secondCase=data().cases[1];
 w.location.hash='#/';await settle();
 assert.equal($$('.recent-item').length,2);
 assert.equal($('.case-choice.selected').dataset.id,secondCase.id);
-await click(`[data-act="card-new-deal"][data-id="${secondCase.id}"]`);
+await click(`[data-act="create-document"][data-id="${secondCase.id}"]`);await click('#create-submit');
 assert.ok(w.location.hash.startsWith('#/guide/'+secondCase.id+'/'));
 assert.equal(data().cases[0].deals.length,1);assert.equal(data().cases[1].deals.length,2);
 w.location.hash='#/';await settle();

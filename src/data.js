@@ -401,6 +401,12 @@
     {
       group: 'Сделка', items: [
         { name: 'DEAL_TYPE', label: 'Тип сделки' },
+        { name: 'TRANSACTION_PARTY_NAME', label: 'Сторона сделки: должник или супруг — ФИО' },
+        { name: 'TRANSACTION_PARTY_SHORT', label: 'Сторона сделки — краткое имя' },
+        { name: 'TRANSACTION_PARTY_ROLE', label: 'Роль стороны сделки' },
+        { name: 'FILING_DATE', label: 'Дата подачи заявления в суд' },
+        { name: 'CHALLENGE_GROUNDS', label: 'Выбранные основания оспаривания' },
+        { name: 'TRANSACTION_PARTIES', label: 'Участники сделки' },
         { name: 'DEAL_TYPE_GEN', label: 'Тип сделки (род. падеж)' },
         { name: 'DEAL_DATE', label: 'Дата сделки' },
         { name: 'DEAL_DATE_SHORT', label: 'Дата сделки (цифрами)' },
@@ -571,7 +577,7 @@
    */
   const DOC_KINDS = [
     {
-      id: 'statement', name: 'Заявление об оспаривании сделки', short: 'Заявление',
+      id: 'statement', name: 'Заявление о признании сделки недействительной', short: 'Заявление',
       file: 'Заявление',
       // Порядок блоков задан явно: общие блоки (шапка, приложения, подпись)
       // стоят в разных документах на разных местах, и выводить это из порядка
@@ -592,6 +598,10 @@
       file: 'Предложение о возврате',
       blocks: ['offer_header', 'offer_title', 'offer_body', 'offer_claims', 'sign']
     }
+    ,{ id: 'efrsb_filing', name: 'Сообщение ЕФРСБ о подаче заявления', short: 'ЕФРСБ: подача', file: 'ЕФРСБ — подача заявления', blocks: ['efrsb_fields', 'efrsb_text'] },
+    { id: 'amendment', name: 'Уточнённое заявление', short: 'Уточнение', file: 'Уточнённое заявление', freeByDefault: true, blocks: ['case_header', 'amendment_title', 'amendment_body', 'case_attachments', 'sign'] },
+    { id: 'explanation', name: 'Пояснения финансового управляющего', short: 'Пояснения ФУ', file: 'Пояснения ФУ', freeByDefault: true, blocks: ['case_header', 'explanation_title', 'explanation_body', 'case_attachments', 'sign'] },
+    { id: 'attachment_motion', name: 'Ходатайство о приобщении документов', short: 'Приобщение', file: 'Ходатайство о приобщении', freeByDefault: true, blocks: ['case_header', 'attachment_motion_title', 'attachment_motion_body', 'case_attachments', 'sign'] }
   ];
 
   const ALL_KINDS = DOC_KINDS.map((k) => k.id);
@@ -672,7 +682,7 @@
       description: 'Стороны, дата и сумма оспариваемой сделки.',
       group: 'Фактические обстоятельства',
       template:
-        '{{DEAL_DATE}} между {{DEBTOR_SHORT}} и {{COUNTERPARTY_SHORT}} заключён {{DEAL_TYPE}} ' +
+        '{{DEAL_DATE}} между {{TRANSACTION_PARTY_SHORT}} ({{TRANSACTION_PARTY_ROLE}}) и {{COUNTERPARTY_SHORT}} заключён {{DEAL_TYPE}} ' +
         '(далее — Сделка).\n' +
         'Цена Сделки составила {{DEAL_AMOUNT}} руб. ' +
         '({{DEAL_AMOUNT_WORDS}}).'
@@ -716,7 +726,7 @@
         'Стоимость имущества в соответствии с Договором составила {{CONTRACT_PRICE}} руб. ' +
         'Согласно решению об оценке {{MANAGER_ROLE_GEN}} {{VALUATION_DECISION}} рыночная ' +
         'стоимость этого имущества составляет {{MARKET_VALUE}} руб. ({{MARKET_VALUE_WORDS}}), ' +
-        'что превышает стоимость отчуждения имущества должником в результате оспариваемой сделки ' +
+        'что превышает стоимость отчуждения имущества в результате оспариваемой сделки ' +
         'в {{VALUE_RATIO}} раза. Разница составляет {{VALUE_GAP}} руб. ({{VALUE_GAP_WORDS}}). ' +
         '{{VALUATION_NOTE}}\n' +
         'Согласно пункту 1 статьи 61.2 Закона о банкротстве сделка, совершённая должником ' +
@@ -734,7 +744,7 @@
       group: 'Правовые основания',
       condition: 'deal.unequal = true AND deal.gratuitous = true',
       template:
-        'Имущество передано должником безвозмездно: встречное предоставление по Сделке ' +
+        'Имущество передано по Сделке безвозмездно: встречное предоставление по Сделке ' +
         'отсутствует. Согласно решению об оценке {{MANAGER_ROLE_GEN}} {{VALUATION_DECISION}} ' +
         'рыночная стоимость переданного имущества составляет {{MARKET_VALUE}} руб. ' +
         '({{MARKET_VALUE_WORDS}}). {{VALUATION_NOTE}}\n' +
@@ -900,7 +910,7 @@
         'ПРОШУ:\n' +
         '\n' +
         '1. Признать недействительной сделку — {{DEAL_TYPE}} от {{DEAL_DATE_SHORT}}, ' +
-        'заключённый(ую) между {{DEBTOR_SHORT}} и {{COUNTERPARTY_SHORT}}.\n' +
+        'заключённый(ую) между {{TRANSACTION_PARTY_SHORT}} и {{COUNTERPARTY_SHORT}}.\n' +
         '2. Применить последствия недействительности сделки: обязать {{COUNTERPARTY_SHORT}} возвратить ' +
         'в конкурсную массу {{DEBTOR_SHORT}} {{OBJECT_DESCRIPTION}}, а при невозможности возврата ' +
         'в натуре — взыскать его действительную стоимость в размере {{OBJECT_VALUE}} руб.'
@@ -1091,7 +1101,7 @@
       template:
         '{{JUDICIAL_ACT}} {{DEBTOR_NAME}} признан(а) несостоятельным(ой) (банкротом), введена ' +
         'процедура — {{PROCEDURE}}. {{MANAGER_ROLE_INS}} утверждён(а) {{MANAGER_NAME}}.\n' +
-        '{{DEAL_DATE}} между {{DEBTOR_SHORT}} и {{COUNTERPARTY_SHORT}} заключён {{DEAL_TYPE}}' +
+        '{{DEAL_DATE}} между {{TRANSACTION_PARTY_SHORT}} ({{TRANSACTION_PARTY_ROLE}}) и {{COUNTERPARTY_SHORT}} заключён {{DEAL_TYPE}}' +
         ', по которому Вам передано следующее имущество: {{OBJECT_DESCRIPTION}}. ' +
         'Цена сделки составила {{DEAL_AMOUNT}} руб.\n' +
         'По мнению {{MANAGER_ROLE_GEN}}, указанная сделка обладает признаками недействительности, ' +
@@ -1120,9 +1130,19 @@
         'по уплате государственной пошлины и иные судебные издержки будут отнесены на Вас.'
     },
 
+    {"id": "case_header", "kinds": ["amendment", "explanation", "attachment_motion"], "name": "Реквизиты", "group": "Документ", "required": true, "align": "right", "template": "В {{COURT_NAME}}\n{{COURT_ADDRESS}}\nДело № {{CASE_NUMBER}}\n\nДолжник: {{DEBTOR_NAME}}\n{{DEBTOR_REQUISITES}}\n\n{{MANAGER_TITLE}}\n{{MANAGER_NAME}}\n{{MANAGER_ADDRESS}}\n{{MANAGER_CONTACTS}}"},
+    {"id": "amendment_title", "kinds": ["amendment"], "name": "Заголовок", "group": "Документ", "required": true, "align": "center", "template": "УТОЧНЁННОЕ ЗАЯВЛЕНИЕ"},
+    {"id": "amendment_body", "kinds": ["amendment"], "name": "Уточнения", "group": "Документ", "required": true, "align": "justify", "template": "В рамках дела № {{CASE_NUMBER}} о банкротстве {{DEBTOR_NAME}} финансовый управляющий представляет уточнения к ранее поданному заявлению.\n\n[укажите дату и предмет первоначального заявления]\n[укажите, какие обстоятельства, доводы или требования уточняются, и изложите их в новой редакции]\n\nПРОШУ:\n1. [укажите уточнённые требования]"},
+    {"id": "explanation_title", "kinds": ["explanation"], "name": "Заголовок", "group": "Документ", "required": true, "align": "center", "template": "ПОЯСНЕНИЯ ФИНАНСОВОГО УПРАВЛЯЮЩЕГО"},
+    {"id": "explanation_body", "kinds": ["explanation"], "name": "Пояснения", "group": "Документ", "required": true, "align": "justify", "template": "В рамках дела № {{CASE_NUMBER}} о банкротстве {{DEBTOR_NAME}} финансовый управляющий представляет следующие пояснения.\n\n[укажите вопрос, по которому представляются пояснения]\n[изложите обстоятельства, доводы и ссылки на подтверждающие документы]\n\nПРОШУ:\nПриобщить настоящие пояснения к материалам дела и учесть при рассмотрении [укажите вопрос или обособленный спор]."},
+    {"id": "attachment_motion_title", "kinds": ["attachment_motion"], "name": "Заголовок", "group": "Документ", "required": true, "align": "center", "template": "ХОДАТАЙСТВО\nо приобщении документов"},
+    {"id": "attachment_motion_body", "kinds": ["attachment_motion"], "name": "Ходатайство", "group": "Документ", "required": true, "align": "justify", "template": "В рамках дела № {{CASE_NUMBER}} о банкротстве {{DEBTOR_NAME}} финансовый управляющий представляет дополнительные документы.\n\n[укажите документы и обстоятельства, которые они подтверждают]\n\nПРОШУ:\nПриобщить к материалам дела следующие документы:\n1. [укажите документ]"},
+    {"id": "case_attachments", "kinds": ["amendment", "explanation", "attachment_motion"], "name": "Приложения", "group": "Документ", "required": true, "align": "left", "template": "Приложения:\n1. [укажите приложения либо удалите раздел]"},
+    {"id": "efrsb_fields", "kinds": ["efrsb_filing"], "name": "Поля публикации", "group": "Документ", "required": true, "align": "left", "template": "Дата подачи заявления: {{FILING_DATE}}\nЗаявление подано арбитражным управляющим: Да\nЗаявитель: арбитражный управляющий {{MANAGER_NAME}}\nУчастники сделки: {{TRANSACTION_PARTIES}}\nЦена сделки: {{DEAL_AMOUNT}} руб.\nОснование для оспаривания сделки: {{CHALLENGE_GROUNDS}}"},
+    {"id": "efrsb_text", "kinds": ["efrsb_filing"], "name": "Текст сообщения", "group": "Документ", "required": true, "align": "justify", "template": "{{JUDICIAL_ACT}} {{DEBTOR_NAME}} {{DEBTOR_PASSPORT_BLOCK}} признан(а) несостоятельным(ой) (банкротом), введена процедура — {{PROCEDURE}}. Финансовым управляющим утверждён(а) {{MANAGER_NAME}} (ИНН {{MANAGER_INN}}, СНИЛС {{MANAGER_SNILS}}, регистрационный номер {{MANAGER_REG_NUMBER}}), СРО: {{MANAGER_SRO}}.\nАдрес для корреспонденции: {{MANAGER_ADDRESS}}. Контакты: {{MANAGER_CONTACTS}}.\n\n{{FILING_DATE}} финансовым управляющим подано в {{COURT_NAME}} заявление о признании сделки недействительной в рамках дела № {{CASE_NUMBER}}.\n{{DEAL_DATE}} между {{TRANSACTION_PARTY_SHORT}} ({{TRANSACTION_PARTY_ROLE}}) и {{COUNTERPARTY_SHORT}} заключён {{DEAL_TYPE}}. Объект сделки: {{OBJECT_DESCRIPTION}}. Цена сделки: {{DEAL_AMOUNT}} руб.\nОснования оспаривания: {{CHALLENGE_GROUNDS}}."},
     {
       id: 'sign',
-      kinds: ALL_KINDS,
+      kinds: ALL_KINDS.filter(k => k !== 'efrsb_filing'),
       name: 'Подпись',
       description: 'Дата, должность и подпись заявителя.',
       group: 'Требования',

@@ -103,7 +103,7 @@
   const currentCase = () => db.cases.find((c) => c.id === route.caseId) || null;
   const currentDeal = () => {
     const c = currentCase();
-    return c ? (c.deals.find((d) => d.id === route.dealId) || null) : null;
+    return c ? (route.dealId === 'case-documents' ? S.caseDocumentContext(c) : (c.deals.find((d) => d.id === route.dealId) || null)) : null;
   };
 
   /** Без идентификатора открывается актуальное заявление по сделке. */
@@ -121,6 +121,7 @@
     return {
       db: db, profile: db.profile,
       case: currentCase(), deal: currentDeal(),
+      statement: currentDoc(), spouse: currentCase() && currentDeal() ? S.transactionPartyOf(currentCase(), currentDeal()) : null,
       party: editParty, doc: editDoc, block: editBlock
     };
   }
@@ -146,6 +147,7 @@
       const saved=w.relationDrafts[value]||{};w.answers.relationFacts=saved.facts||'';w.proofs.relationFacts=saved.proof||'';w.answers.interested=saved.interested||'';w.confirmed.relationFacts=!!saved.confirmed;
     }
     if (r) r.obj[r.key] = value;
+    if (path === 'deal.actor' && value === 'spouse' && currentCase() && currentDeal()) S.ensureSpouse(currentCase(), currentDeal());
     const match = /^deal\.guide\.(?:answers|proofs)\.([^.]+)$/.exec(path);
     if (match && currentDeal()) {
       const w = G.ensure(currentDeal());
@@ -265,7 +267,7 @@
   function casesFiltered() {
     const q = find.trim().toLowerCase();
     return db.cases.filter(c => !q || [c.number, S.partyName(S.debtorOf(c)), c.court,
-      ...c.deals.map(dealLabel)].some(v => String(v || '').toLowerCase().includes(q)))
+      ...c.deals.map(dealLabel), ...(c.documents || []).map(st => st.name || S.kindOf(st).name)].some(v => String(v || '').toLowerCase().includes(q)))
       .sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
   }
   const homeCase = () => casesFiltered().find(c => c.id === selectedCaseId) || casesFiltered()[0] || null;
@@ -284,7 +286,7 @@
       <div class="workspace-toolbar">
         <label class="workspace-search">${icon('search')}<input id="find" type="search" value="${attr(find)}"
           placeholder="Найти дело или заявление" aria-label="Поиск дел и заявлений" autocomplete="off"></label>
-        <button class="btn pri create-statement" data-act="start-statement">${icon('plus')}Создать заявление</button>
+        <button class="btn pri create-statement" data-act="start-statement">${icon('plus')}Создать документ</button>
       </div>
       <div id="reg-body">${casesTable()}</div>
     </section>`;
@@ -316,10 +318,11 @@
         <button id="home-data" role="tab" aria-controls="home-panel" aria-selected="${homeTab === 'data'}" data-act="home-tab" data-id="data">Данные дела</button>
       </div>
       <div id="home-panel" role="tabpanel" aria-labelledby="home-${homeTab}">
+      ${homeTab === 'documents' ? `<div class="home-document-create"><button class="btn pri" data-act="create-document" data-id="${attr(c.id)}">${icon('plus')}Создать документ</button></div>` : ''}
       ${homeTab === 'data' ? `<dl class="case-data">
         ${[['Должник', S.partyName(S.debtorOf(c))], ['Номер дела',c.number], ['Суд',c.court], ['Финансовый управляющий',c.managerName]].map(([label,value]) => `<div><dt>${label}</dt><dd>${esc(value || 'Не заполнено')}</dd></div>`).join('')}
         </dl><a class="btn" href="#/case/${attr(c.id)}">Редактировать реквизиты</a>` :
-      `<div class="document-list">${c.deals.map(d => {
+      `<div class="document-list">${(c.documents || []).map(st => `<article class="case-document" data-document-id="${attr(st.id)}"><span class="document-icon">${icon('document')}</span><div class="document-info"><h3>${esc(st.name || S.kindOf(st).name)}</h3><p>Без привязки к сделке</p></div><div class="document-actions"><a class="btn" href="${attr(builderLink(c, S.caseDocumentContext(c), st))}">Открыть</a><button class="linkbtn" data-act="del-case-document" data-case="${attr(c.id)}" data-id="${attr(st.id)}">Удалить</button></div></article>`).join('')}${c.deals.map(d => {
         const st = S.mainStatement(d);
         const work = workForDeal(c, d).find(entry => entry.st?.id === st.id || !entry.st);
         const ground = (d.grounds || []).map(g => shortGrounds[g] || D.nameOf(D.GROUNDS, g)).filter(Boolean).join('; ');
@@ -332,8 +335,7 @@
           <div class="document-actions"><a class="btn pri" href="${attr(work?.href || guideLink(c,d))}">Открыть</a>
             <a class="constructor-link" href="${attr(builderLink(c,d,st))}">Конструктор</a></div>
         </article>`;
-      }).join('') || '<div class="documents-empty"><h3>Подготовьте первое заявление</h3><p>Добавьте сделку и выберите основание оспаривания.</p></div>'}</div>
-      <button class="btn add-deal" data-act="card-new-deal" data-id="${attr(c.id)}">${icon('plus')}Добавить сделку</button>`}
+      }).join('') || (!(c.documents || []).length ? '<div class="documents-empty"><h3>Подготовьте первый документ</h3><p>Нажмите «Создать документ» и выберите его вид.</p></div>' : '')}</div>`}
       </div>
       <div class="print-form-row"><span>${icon('document')}Печатная форма</span>
         <button class="linkbtn" data-act="card-import" data-id="${attr(c.id)}">${icon('upload')}Загрузить</button></div>`;
@@ -726,16 +728,12 @@
       </div>`;
     }).join('');
 
-    const missing = D.DOC_KINDS.filter((k) => !d.statements.some((st) => st.kind === k.id));
-
     return `<div class="card">
       <h3>Документы по сделке</h3>
       <p class="m">Реквизиты дела, сделки и расчёт пошлины у всех документов общие —
         вводятся один раз.</p>
       ${rows}
-      ${missing.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-        ${missing.map((k) => `<button class="btn" data-act="add-doc-kind" data-id="${k.id}">${esc(k.short)}</button>`).join('')}
-      </div>` : ''}
+      <div style="margin-top:12px"><button class="btn" data-act="create-document" data-id="${attr(c.id)}" data-deal="${attr(d.id)}">Создать документ по сделке</button></div>
     </div>`;
   }
 
@@ -782,15 +780,20 @@
 
   function dealPartiesTab(c, d) {
     const options = [{ id: '', name: '— выберите сторону —' }]
-      .concat(c.parties.filter((p) => p.id !== c.debtorId)
+      .concat(c.parties.filter((p) => p.id !== c.debtorId && p.id !== S.transactionPartyOf(c,d)?.id)
         .map((p) => ({ id: p.id, name: S.partyName(p) || 'без наименования' })));
     const cp = S.counterpartyOf(c, d);
     const debtor = S.debtorOf(c);
 
     return `<div class="card">
       <h3>Стороны сделки</h3>
-      <p class="m">Должник подставляется из дела. Контрагент выбирается из участников — повторно
-        вводить реквизиты не нужно.</p>
+      <p class="m">Укажите, кто совершил сделку. Данные должника в деле останутся прежними.</p>
+      <div class="form">${field({ label: 'Кто совершил сделку?', bind: 'deal.actor', type: 'select', options: [{id:'debtor',name:'Должник'},{id:'spouse',name:'Супруг / супруга должника'}] })}</div>
+      ${d.actor === 'spouse' ? `<div class="form" style="margin-top:14px">
+        ${field({label:'ФИО супруга / супруги',bind:'spouse.fio',required:true,wide:true})}
+        ${field({label:'ИНН',bind:'spouse.inn'})}${field({label:'СНИЛС',bind:'spouse.snils'})}
+        ${field({label:'Адрес',bind:'spouse.address',wide:true})}
+      </div>` : `
       <div class="party">
         <div style="min-width:0">
           <div class="nm">${esc(S.partyName(debtor) || 'Должник не заполнен')}</div>
@@ -798,7 +801,7 @@
         </div>
         <span class="tag">Должник</span>
         <div class="sp"><button class="btn btn-sm" data-act="edit-party" data-id="${debtor ? debtor.id : ''}">Изменить</button></div>
-      </div>
+      </div>`}
       <div class="form" style="margin-top:14px">
         ${field({ label: 'Контрагент (ответчик)', bind: 'deal.counterpartyId', type: 'select', options: options, required: true, wide: true })}
       </div>
@@ -850,6 +853,8 @@
         ${body}
         ${field({ label: 'Стоимость объекта, ₽', bind: 'deal.object.value', money: true, hint: 'Если не указана — берётся сумма сделки' })}
       </div>
+      <details style="margin-top:14px"${d.additionalObjects ? ' open' : ''}><summary>Ещё объекты в этой сделке</summary>
+        ${field({label:'Описание остальных объектов',bind:'deal.additionalObjects',type:'textarea',wide:true,rows:3,hint:'Например, земельный участок вместе с гаражом. Укажите адреса, кадастровые номера и другие реквизиты.'})}</details>
       ${dataList('realty-kinds', D.REALTY_KINDS)}
       <div class="note calm" style="margin:14px 0 0">Так объект попадёт в заявление:
         <b>${esc(S.objectDescription(d) || '— пока пусто —')}</b></div>
@@ -1086,6 +1091,7 @@
         </span>
       </div>
 
+      ${st.kind === 'efrsb_filing' ? `<div class="card">${free ? '' : `<div class="form">${field({label:'Дата подачи заявления в суд',bind:'statement.filingDate',type:'date',required:true})}</div>`}<p class="hint">Текст для переноса в ЕФРСБ. Публикация на ЕФРСБ выполняется отдельно.</p><button class="btn" data-act="copy-efrsb">Копировать текст сообщения</button></div>` : ''}
       <div class="builder">
         <div class="bcol-form">
           ${free ? freeRail(st) : `
@@ -1750,39 +1756,87 @@
     return c;
   }
 
-  function startStatement() {
-    const selected = homeCase();
-    openModal(`<h3>Новое заявление</h3><p class="lead">Выберите дело, к которому относится сделка.</p>
-      <label class="lb" for="create-case">Дело</label>
+  function startStatement(caseId, initialKind = 'statement', preferredDealId = '') {
+    const selected = db.cases.find(c => c.id === caseId) || homeCase();
+    const standalone = ['amendment','explanation','attachment_motion'];
+    const group = (title, list) => `<optgroup label="${title}">${list.map(k => `<option value="${k.id}"${k.id === initialKind ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</optgroup>`;
+    openModal(`<h3>Создать документ</h3>
+      <div class="form"><div class="f wide"><label class="lb" for="create-case">Дело</label>
       <select id="create-case">${db.cases.map(c => `<option value="${attr(c.id)}" ${c.id === selected?.id ? 'selected' : ''}>${esc([S.partyName(S.debtorOf(c)) || 'Должник не указан', c.number].filter(Boolean).join(' · '))}</option>`).join('')}
-      <option value="new" ${!selected ? 'selected' : ''}>Новое дело</option></select>
+      <option value="new" ${!selected ? 'selected' : ''}>Новое дело</option></select></div>
+      <div class="f wide"><label class="lb" for="create-kind">Документ</label><select id="create-kind">
+      ${group('Оспаривание сделки и связанные документы', D.DOC_KINDS.filter(k => !standalone.includes(k.id)))}
+      ${group('Уточнения, пояснения и приобщение', D.DOC_KINDS.filter(k => standalone.includes(k.id)))}</select></div></div>
       <div id="create-case-fields" class="create-case-fields" ${selected ? 'hidden' : ''}>
         <button class="create-import" id="create-import">${icon('upload')}<span><b>Загрузить печатную форму</b><small>Реквизиты подставятся из DOCX</small></span></button>
         <div class="form"><div><label class="lb" for="create-name">ФИО должника</label><input id="create-name" type="text" autocomplete="off"></div>
         <div><label class="lb" for="create-number">Номер дела</label><input id="create-number" type="text" placeholder="А00-000/2026" autocomplete="off"></div></div>
-        <p class="hint">Для начала достаточно имени или номера дела.</p>
-      </div><p class="create-error" id="create-error" role="alert" hidden></p>
-      <div class="foot"><button class="btn" data-act="modal-close">Отмена</button><button class="btn pri" id="create-submit">Перейти к сделке</button></div>`, (root, close) => {
-        $('#create-case',root).addEventListener('change', e => {$('#create-case-fields',root).hidden = e.target.value !== 'new';$('#create-error',root).hidden = true;});
-        $('#create-import',root).addEventListener('click', () => importPrintForm(null, {createStatement:true}));
-        $('#create-submit',root).addEventListener('click', () => {
-          const id = $('#create-case',root).value;
-          let c = db.cases.find(c => c.id === id);
-          if (id === 'new') {
-            const name = $('#create-name',root).value.trim(), number = $('#create-number',root).value.trim();
-            if (!name && !number) { const err=$('#create-error',root);err.textContent='Укажите имя должника или номер дела.';err.hidden=false;$('#create-name',root).focus();return; }
-            c = newCase({name,number});
-          }
-          if (!c) return;
-          close();homeTab='documents';newDeal(c.id);
-        });
+      </div>
+      <div class="form" style="margin-top:16px"><div class="f wide"><label class="lb" for="create-link">Связь со сделкой</label><select id="create-link"></select></div>
+      <div class="f wide" id="create-actor-field"><label class="lb" for="create-actor">Кто совершил сделку?</label><select id="create-actor"><option value="debtor">Должник</option><option value="spouse">Супруг / супруга должника</option></select></div>
+      <div class="f wide" id="create-source-field" hidden><label class="lb" for="create-source">На основе заявления</label><select id="create-source"></select></div>
+      <div class="f wide" id="create-filing-field" hidden><label class="lb" for="create-filing">Дата подачи заявления в суд</label><input type="date" id="create-filing"></div></div>
+      <p class="hint" id="create-kind-hint"></p><p class="create-error" id="create-error" role="alert" hidden></p>
+      <div class="foot"><button class="btn" data-act="modal-close">Отмена</button><button class="btn pri" id="create-submit">Создать документ</button></div>`, (root, close) => {
+      const selectedCase = () => db.cases.find(c => c.id === $('#create-case',root).value);
+      const refreshDetails = () => {
+        const kind = $('#create-kind',root).value, link = $('#create-link',root).value;
+        $('#create-actor-field',root).hidden = link !== 'new';
+        $('#create-filing-field',root).hidden = kind !== 'efrsb_filing';
+        const deal = selectedCase()?.deals.find(d => d.id === link);
+        const sources = (deal ? deal.statements : selectedCase()?.documents || []).filter(st => st.kind === 'statement');
+        $('#create-source-field',root).hidden = kind !== 'amendment' || !sources.length;
+        $('#create-source',root).innerHTML = '<option value="">Готовый шаблон</option>' + sources.map(st => `<option value="${attr(st.id)}">${esc(st.name || 'Заявление о признании сделки недействительной')}</option>`).join('');
+        $('#create-kind-hint',root).textContent = standalone.includes(kind) || link === 'none' ? 'Данные дела подставятся в шаблон. Текст можно сразу редактировать.' : kind === 'efrsb_filing' ? 'Подготовим поля и текст для переноса в ЕФРСБ.' : 'Документ будет использовать сведения выбранной сделки.';
+      };
+      const refreshLinks = () => {
+        const kind = $('#create-kind',root).value, kase = selectedCase();
+        $('#create-case-fields',root).hidden = !!kase;
+        $('#create-error',root).hidden = true;
+        const links = (kase?.deals || []).map(d => `<option value="${attr(d.id)}">${esc(dealLabel(d))}</option>`).join('');
+        $('#create-link',root).innerHTML = (kind === 'statement' ? '<option value="new">Новая сделка</option>' : '') + '<option value="none">Без привязки к сделке</option>' + links;
+        if (kind !== 'statement' && !standalone.includes(kind) && kase?.deals.length) $('#create-link',root).value = kase.deals[0].id;
+        if (kase?.deals.some(d => d.id === preferredDealId)) $('#create-link',root).value = preferredDealId;
+        refreshDetails();
+      };
+      $('#create-case',root).addEventListener('change',refreshLinks);
+      $('#create-kind',root).addEventListener('change',refreshLinks);
+      $('#create-link',root).addEventListener('change',refreshDetails);
+      $('#create-import',root).addEventListener('click', () => importPrintForm(null, {createDocumentKind:$('#create-kind',root).value, unlinked:$('#create-link',root).value === 'none', actor:$('#create-actor',root).value, filingDate:$('#create-filing',root).value}));
+      $('#create-submit',root).addEventListener('click', () => {
+        let kase = selectedCase();
+        const kind = $('#create-kind',root).value, link = $('#create-link',root).value;
+        if (!kase) {
+          const name = $('#create-name',root).value.trim(), number = $('#create-number',root).value.trim();
+          if (!name && !number) { const err=$('#create-error',root);err.textContent='Укажите имя должника или номер дела.';err.hidden=false;$('#create-name',root).focus();return; }
+          kase = newCase({name,number});
+        }
+        if (link === 'new') {
+          const actor = $('#create-actor',root).value;
+          close(); homeTab='documents'; newDeal(kase.id, actor); return;
+        }
+        const deal = kase.deals.find(d => d.id === link) || null;
+        const source = (deal ? deal.statements : kase.documents).find(st => st.id === $('#create-source',root).value);
+        const st = S.createCaseDocument(db,kase,kind,deal,{source,filingDate:$('#create-filing',root).value});
+        if (kind === 'statement' && deal) {
+          st.guide = {baseline:{}};
+          const patches=G.candidate(kase,deal);G.apply(st,patches,Object.keys(patches),kase,deal);deal.guide.step=0;
+        }
+        selectedCaseId=kase.id;homeTab='documents';close();
+        if (!saveNow()) return;
+        if(kind==='statement' && deal) go(guideLink(kase,deal));
+        else go(builderLink(kase,deal || S.caseDocumentContext(kase),st));
       });
+      refreshLinks();
+    });
   }
 
-  function newDeal(caseId) {
+  function newDeal(caseId, actor = 'debtor') {
     const c = caseId ? db.cases.find(c => c.id === caseId) : currentCase();
     if (!c) return;
     const d = S.newDeal();
+    d.actor = actor;
+    if (actor === 'spouse') S.ensureSpouse(c,d);
     c.deals.push(d);
     c.updatedAt = new Date().toISOString();
     saveNow();
@@ -1844,7 +1898,7 @@
     if (!paras.length) return note('Не включён ни один блок — выгружать нечего.');
 
     const name = X.safeName(S.kindOf(st).file + ' — ' + (c.number || 'дело') + ' — ' +
-      (S.partyShort(S.counterpartyOf(c, d)) || 'контрагент'));
+      (S.partyShort(d.caseDocument ? S.debtorOf(c) : S.counterpartyOf(c, d)) || (d.caseDocument ? 'должник' : 'контрагент')));
     const make = () => {
       X.download(X.docxBytes(paras, name, formatOf(c)), name + '.docx', X.DOCX_MIME);
       st.status = check.ready ? 'ready' : 'draft';
@@ -1955,7 +2009,7 @@
       k === 'procedure' ? D.nameOf(D.PROCEDURES, data[k])
         : /Date$/.test(k) ? D.dateShort(data[k]) : data[k])}</b></td></tr>`).join('');
     const lost = data.missing.filter((k) => IMP.FIELD_NAMES[k]).map((k) => IMP.FIELD_NAMES[k]);
-    const target = options.createStatement ? null : cardTarget || currentCase();
+    const target = (options.createStatement || options.createDocumentKind) ? null : cardTarget || currentCase();
 
     openModal(`<h3>Печатная форма прочитана</h3>
       <p class="lead">Распознано ${shown.length} ${D.plural(shown.length, 'поле', 'поля', 'полей')}.
@@ -1978,7 +2032,16 @@
         if (!saveNow()) return;
         close();
         selectedCaseId = kase.id;
-        if (options.createStatement) {
+        if (options.createDocumentKind) {
+          if (options.createDocumentKind === 'statement' && !options.unlinked) {
+            newDeal(kase.id, options.actor);
+            if (respondent) kase.deals.at(-1).counterpartyId = respondent.id;
+            saveNow();
+          } else {
+            const st=S.createCaseDocument(db,kase,options.createDocumentKind,null,{filingDate:options.filingDate});
+            if(saveNow())go(builderLink(kase,S.caseDocumentContext(kase),st));
+          }
+        } else if (options.createStatement) {
           newDeal(kase.id);
           if (respondent) kase.deals.at(-1).counterpartyId = respondent.id;
           saveNow();
@@ -2231,7 +2294,7 @@
           : route.name === 'blocks' ? screenBlocks()
             : screenCases();
     if (route.name === 'guide') save();
-    if (route.name === 'builder' && currentDeal()) app.insertAdjacentHTML('afterbegin', `<div class="mode-bar"><button class="btn" data-go="#/guide/${route.caseId}/${route.dealId}">Помощник создания заявления</button><span class="m">Конструктор: блоки, свои тексты и свободное редактирование</span></div>`);
+    if (route.name === 'builder' && currentDeal() && !currentDeal().caseDocument && currentDoc()?.kind === 'statement') app.insertAdjacentHTML('afterbegin', `<div class="mode-bar"><button class="btn" data-go="#/guide/${route.caseId}/${route.dealId}">Помощник создания заявления</button><span class="m">Конструктор: блоки, свои тексты и свободное редактирование</span></div>`);
     if(route.name==='builder'&&currentDoc()?.guide&&!S.isFree(currentDoc())&&G.needsUpdate(currentDoc(),currentCase(),currentDeal()))app.insertAdjacentHTML('afterbegin','<p class="note warn">Ответы или приложения изменились после сборки. Чтобы обновить заявление и проверить ручные правки, откройте «Обновить заявление» в помощнике.</p>');
     if (route.name === 'builder') save();     // statementBlocks мог достроить состав
     $('#path').innerHTML = pathLine();
@@ -2264,7 +2327,7 @@
     if (route.name === 'case') bits.push('<b>' + esc(num) + '</b>', esc(debtor));
     else bits.push(link('#/case/' + c.id, num), esc(debtor));
 
-    if (d) {
+    if (d && !d.caseDocument) {
       const name = S.dealTypeName(d) + (d.date ? ' от ' + D.dateShort(d.date) : '');
       if (route.name === 'deal') bits.push('<b>' + esc(name) + '</b>');
       else bits.push(link('#/deal/' + c.id + '/' + d.id, name));
@@ -2414,6 +2477,7 @@
       case 'card-import': { const target=db.cases.find(x=>x.id===id); if(target) importPrintForm(target); break; }
       case 'modal-close': closeModal(); break;
       case 'start-statement': startStatement(); break;
+      case 'create-document': startStatement(id,'statement',btn.dataset.deal || ''); break;
       case 'select-case': selectedCaseId=id;homeTab='documents';refreshRegistry();$$('[data-act="select-case"]').find(el=>el.dataset.id===id)?.focus({preventScroll:true});break;
       case 'home-tab': homeTab=id==='data'?'data':'documents';refreshRegistry();$('#home-'+homeTab)?.focus();break;
       case 'import-form': importPrintForm(); break;
@@ -2608,14 +2672,29 @@
         if (c && c.presentation) { c.presentation.signature = null; c.presentation.signatureOwner = ''; saveNow(); render(); }
         break;
       case 'preview-sheets': sheetsModal(id ? S.findStatement(d, id) : currentDoc()); break;
+      case 'copy-efrsb': {
+        const text = S.buildDocument(db,c,d,{statement:currentDoc()}).filter(p => p.blockId !== 'efrsb_fields').map(p => p.text || '').join('\n');
+        const fallback = () => openModal(`<h3>Текст сообщения</h3><p class="hint">Выделите и скопируйте текст для ЕФРСБ.</p><textarea id="efrsb-copy-text" rows="15" readonly>${esc(text)}</textarea><div class="foot"><button class="btn" data-act="modal-close">Закрыть</button></div>`, root => { const ta=$('#efrsb-copy-text',root);ta.focus();ta.select(); });
+        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => note('Текст сообщения скопирован.')).catch(fallback);
+        else fallback();
+        break;
+      }
       case 'export-docx': exportDocx(id ? S.findStatement(d, id) : currentDoc()); break;
 
       case 'add-doc-kind': {
-        const st = S.newStatement(id);
-        d.statements.push(st);
-        S.statementBlocks(db, c, d, st);
+        const st = S.createCaseDocument(db,c,id,d.caseDocument ? null : d);
         saveNow();
         go('#/builder/' + c.id + '/' + d.id + '/' + st.id);
+        break;
+      }
+
+      case 'del-case-document': {
+        const kase=db.cases.find(x=>x.id===btn.dataset.case),st=kase?.documents.find(x=>x.id===id);
+        if (!st) break;
+        confirmBox('Удалить «'+(st.name || S.kindOf(st).name)+'» вместе с версиями?',()=>{
+          kase.documents=kase.documents.filter(x=>x.id!==id);
+          if(saveNow())render();
+        },{label:'Удалить документ',danger:true});
         break;
       }
 
@@ -2623,7 +2702,8 @@
         const st = S.findStatement(d, id);
         if (!st) break;
         confirmBox('Удалить «' + S.kindOf(st).name.toLowerCase() + '» вместе с версиями?', () => {
-          d.statements = d.statements.filter((x) => x.id !== id);
+          if (d.caseDocument) c.documents = c.documents.filter(x => x.id !== id);
+          else d.statements = d.statements.filter((x) => x.id !== id);
           saveNow(); render();
         });
         break;
